@@ -39,6 +39,8 @@ must phonedriver launch "$app" --restart
 must phonedriver type "Ada" --into "Name"
 must phonedriver type "ada@example.com" --into "Email"
 must phonedriver type --secret --into "Password" # phonedriver refuses a password given as plain text
+# The iPhone keyboard hides Continue (a planted bug), and Return is what closes it. Android's closes by itself.
+if [ "$platform" = ios ]; then must phonedriver press enter; fi
 must phonedriver tap "Continue"
 must phonedriver assert text "4 tasks"
 must phonedriver tap "Add"
