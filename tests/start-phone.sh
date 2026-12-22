@@ -6,13 +6,17 @@ case "$1" in
   android)
     sdk=$ANDROID_HOME image="system-images;android-35;google_apis;x86_64"
     sudo chmod 666 /dev/kvm # the emulator is far too slow without it
+    export ANDROID_AVD_HOME=$RUNNER_TEMP/avd # else the tool that makes the phone and the emulator look in different places
+    mkdir -p "$ANDROID_AVD_HOME"
     (yes || true) | "$sdk/cmdline-tools/latest/bin/sdkmanager" --install emulator platform-tools "$image" > /dev/null
     echo no | "$sdk/cmdline-tools/latest/bin/avdmanager" create avd -n trial -k "$image" -d pixel_6 --force > /dev/null
     nohup "$sdk/emulator/emulator" -avd trial -port 5554 -no-window -no-audio -no-boot-anim -no-snapshot \
       -gpu swiftshader_indirect > "$RUNNER_TEMP/emulator.log" 2>&1 < /dev/null &
     adb="$sdk/platform-tools/adb"
     echo "$sdk/platform-tools" >> "$GITHUB_PATH"
+    emulator=$!
     for _ in $(seq 200); do
+      kill -0 "$emulator" 2> /dev/null || break
       if [ "$("$adb" -s emulator-5554 shell getprop sys.boot_completed 2> /dev/null | tr -d '\r')" = 1 ] &&
         "$adb" -s emulator-5554 shell pm path android > /dev/null 2>&1; then
         echo "PHONE=emulator-5554" >> "$GITHUB_ENV"
