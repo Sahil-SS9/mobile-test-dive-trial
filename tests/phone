@@ -1,0 +1,80 @@
+#!/usr/bin/env bash
+# The only command the testing agent gets. It does what a person could do by hand, with whichever controller is on trial.
+# It reads CONTROLLER, PLATFORM, APP, PATHS and PHONE from the environment.
+set -uo pipefail
+unset ANTHROPIC_API_KEY
+mkdir -p "$PATHS"
+if [ "$PLATFORM" = android ]; then on=(--platform android --serial "$PHONE"); else on=(--platform ios --udid "$PHONE"); fi
+ad() { agent-device "$@" --session trial; }
+no() { echo "refused: $1"; exit 2; }
+use="phone begin <number> | look | tap <@ref or name> | type <text> <@ref or name> | scroll up|down | back | enter | end <number> <words on the screen>"
+
+# agent-device wants a selector where a person would say a name.
+sel() { case "$1" in @*) echo "$1" ;; *) echo "label=\"${1//\"/\\\"}\"" ;; esac; }
+
+# Every word on the screen, one item to a line, the same way for both controllers' own reading.
+words() {
+  if [ "$CONTROLLER" = phonedriver ]; then phonedriver snapshot; else ad snapshot; fi
+}
+
+fresh() {
+  if [ "$CONTROLLER" = phonedriver ]; then
+    phonedriver apps clear "$APP" > /dev/null && phonedriver expect alerts:allow > /dev/null || return 1
+    if [ "$PLATFORM" = ios ]; then phonedriver shell "simctl keychain reset" > /dev/null; fi
+  else
+    ad close > /dev/null 2>&1
+    agent-device settings clear-app-state "$APP" "${on[@]}" > /dev/null || return 1
+    if [ "$PLATFORM" = ios ]; then agent-device settings reset-keychain clear "${on[@]}" > /dev/null; fi
+  fi
+}
+
+action=${1:-} && shift
+echo "$(date -u +%T) $action $*" >> "$PATHS/actions.log"
+case "$action" in
+  fresh) fresh ;; # for replay.sh, not in the agent's list
+  words) words ;; # the same
+  begin)
+    [[ "${1:-}" =~ ^[1-9]$ ]] || no "$use"
+    echo "$1" > "$PATHS/now"
+    fresh || no "the app's data could not be cleared"
+    rm -f "$PATHS/$1".*
+    if [ "$CONTROLLER" = phonedriver ]; then phonedriver launch "$APP" --restart
+    else ad open "$APP" --relaunch --save-script="$PATHS/$1.ad" --force "${on[@]}"; fi
+    sleep 3
+    words > "$PATHS/$1.first.txt"
+    ;;
+  look) if [ "$CONTROLLER" = phonedriver ]; then phonedriver snapshot; else ad snapshot -i; fi ;;
+  tap)
+    [ "$#" = 1 ] || no "$use"
+    if [ "$CONTROLLER" = phonedriver ]; then phonedriver tap "$1"; else ad press "$(sel "$1")" --settle; fi
+    ;;
+  type)
+    [ "$#" = 2 ] || no "$use"
+    if [ "$CONTROLLER" = phonedriver ]; then phonedriver type "$1" --into "$2"; else ad fill "$(sel "$2")" "$1" --settle; fi
+    ;;
+  scroll)
+    case "${1:-}" in up | down) ;; *) no "$use" ;; esac
+    if [ "$CONTROLLER" = phonedriver ]; then phonedriver scroll "$1"; else ad scroll "$1" --settle; fi
+    ;;
+  back) if [ "$CONTROLLER" = phonedriver ]; then phonedriver press back; else ad back; fi ;;
+  enter) if [ "$CONTROLLER" = phonedriver ]; then phonedriver press enter; else ad keyboard enter; fi ;;
+  end)
+    { [ "$#" = 2 ] && [ -n "$2" ]; } || no "$use"
+    [ "$1" = "$(cat "$PATHS/now" 2> /dev/null)" ] || no "path $1 isn't the one you began"
+    grep -qiF -- "$2" "$PATHS/$1.first.txt" && no "\"$2\" was already on the first screen, so it proves nothing. Choose other words"
+    words > "$PATHS/$1.last.txt"
+    grep -qF -- "$2" "$PATHS/$1.last.txt" || no "\"$2\" isn't on the screen now"
+    if [ "$CONTROLLER" = phonedriver ]; then
+      phonedriver bug -o "$PATHS/$1.html" > /dev/null || no "the path could not be saved"
+      # From the last time the app was opened, without the checks and landmarks: only what was done to the phone.
+      jq -c -s '.[(map(.params.action.kind? == "launch") | rindex(true)):][] | select(.method != "assert" and .landmark != true)' \
+        "$PATHS/$1.steps" > "$PATHS/$1.tmp" && [ -s "$PATHS/$1.tmp" ] || no "the path has no beginning"
+      mv "$PATHS/$1.tmp" "$PATHS/$1.steps"
+    else
+      ad close > "$PATHS/$1.saved.txt" 2>&1 || no "the path could not be saved: $(cat "$PATHS/$1.saved.txt")"
+    fi
+    printf '%s' "$2" > "$PATHS/$1.ends"
+    echo "saved path $1"
+    ;;
+  *) no "$use" ;;
+esac
