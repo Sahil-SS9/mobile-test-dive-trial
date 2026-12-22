@@ -8,10 +8,15 @@ out=by-hand
 wrong=0
 rm -rf "$out"
 mkdir -p "$out"
-# Tiny Todo's test password. If phonedriver saves a typed password as a secret, the replay reads it from here.
-export PHONEDRIVER_SECRET_1=tinytodo1
+# Tiny Todo's made-up test password. `type --secret` reads the first name, and a replay reads the second.
+export PHONEDRIVER_SECRET=tinytodo1 PHONEDRIVER_SECRET_1=tinytodo1
 
-stop() { echo "stopped: $1" | tee -a "$out/results.txt"; exit 1; }
+stop() { # say why, and keep what the phone shows now
+  echo "stopped: $1" | tee -a "$out/results.txt"
+  phonedriver screenshot "$out/stopped.png"
+  phonedriver snapshot > "$out/stopped.txt" 2>&1
+  exit 1
+}
 must() { "$@" || stop "\"$*\" failed, so nothing was proven"; }
 
 fresh() {
@@ -33,7 +38,7 @@ must phonedriver expect alerts:allow
 must phonedriver launch "$app" --restart
 must phonedriver type "Ada" --into "Name"
 must phonedriver type "ada@example.com" --into "Email"
-must phonedriver type "tinytodo1" --into "Password"
+must phonedriver type --secret --into "Password" # phonedriver refuses a password given as plain text
 must phonedriver tap "Continue"
 must phonedriver assert text "4 tasks"
 must phonedriver tap "Add"
