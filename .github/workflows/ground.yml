@@ -1,0 +1,57 @@
+name: The ground
+# Milestone 1: start each phone, film one tap, then install Tiny Todo, clear it and check nothing else changed.
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  build:
+    uses: ./.github/workflows/build.yml
+    with:
+      versions: '["bug"]'
+  phone:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { platform: android, runner: ubuntu-latest }
+          - { platform: ios, runner: macos-latest }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: app-${{ matrix.platform }}-bug
+          path: apps
+      - name: Unpack the app
+        run: |
+          cd apps/bug
+          if [ -f app-ios.tgz ]; then tar xzf app-ios.tgz && rm app-ios.tgz; fi
+          ls -la
+      - if: matrix.platform == 'ios'
+        name: Latest Xcode
+        run: sudo xcode-select -s "$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)"
+      - name: Keep the iPhone's keyboard on the screen
+        if: matrix.platform == 'ios'
+        run: defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false
+      - name: Start a phone
+        uses: hridaya423/phonedriver@fbd2e17268254863b3943fb4f6001c354ecf612c # v0.2.1
+        with:
+          platform: ${{ matrix.platform }}
+          version: 0.2.1
+          runs: tests/hello.steps # opens Settings, because the action needs one saved path
+      - run: bash tests/ground.sh ${{ matrix.platform }} apps/bug/*
+      - name: Keep phonedriver's own logs
+        if: always()
+        run: |
+          mkdir -p ground/phonedriver
+          cp -R "${PHONEDRIVER_HOME:-$HOME/.phonedriver}"/*.log "${PHONEDRIVER_HOME:-$HOME/.phonedriver}"/runner ground/phonedriver/ 2> /dev/null || true
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: ground-${{ matrix.platform }}
+          path: ground
+          if-no-files-found: error
