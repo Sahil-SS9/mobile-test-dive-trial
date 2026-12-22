@@ -32,6 +32,9 @@ $(grep -v '^#' "$goals" | grep . | cat -n)" \
 jq -r '"agent: \(.subtype), \(.num_turns) turns, $\(.total_cost_usd)"' "$PATHS/agent.json" | tee "$PATHS/results.txt" ||
   stop "the agent gave no answer: $(head -c 300 "$PATHS/agent-errors.txt")"
 
+# An agent that never ran says nothing about a controller, so it must not count as five lost paths.
+jq -e '.is_error and .num_turns <= 1' "$PATHS/agent.json" > /dev/null && stop "the agent didn't run: $(jq -r .result "$PATHS/agent.json")"
+
 # 2. The first replay of each path. It finishes only if every step ran and the screen shows the words the path ends on.
 n=0
 total=$(grep -v '^#' "$goals" | grep -c .)
