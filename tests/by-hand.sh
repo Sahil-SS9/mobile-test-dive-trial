@@ -58,7 +58,8 @@ try() { # a name for its files, the steps to replay
   fresh
   must phonedriver record start --ripples -o "$out/$1.mp4"
   said=unclear
-  if phonedriver replay "$2" --stop-at-crash --any-build --expect alerts:allow > "$out/$1.replay.txt" 2>&1 &&
+  if phonedriver replay "$2" --any-build --expect alerts:allow > "$out/$1.replay.txt" 2>&1 &&
+    ! grep -qE "(crashed|not responding): " "$out/$1.replay.txt" && # it can finish after a crash on the way
     phonedriver tap "Add" --json > "$out/$1.json" &&
     # A tap that hit nothing would leave the screen as it was, and that would look like a fix.
     jq -e '(.nochange.reason // "") | IN("covered", "no_tap", "not_responding", "behind") | not' "$out/$1.json" > /dev/null; then
