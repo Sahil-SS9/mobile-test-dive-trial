@@ -32,7 +32,7 @@ jobs:
           rm -f "$d/sha256.txt"
           if [ -f "$d/app-ios.tgz" ]; then tar xzf "$d/app-ios.tgz" -C "$d"; rm "$d/app-ios.tgz"; fi
           ls -la "$d"
-          appfile=$(find "$d" -maxdepth 1 \( -name '*.app' -o -name '*.apk' \) | head -1)
+          appfile=$(find "$d" -maxdepth 1 \( -name '*.app' -o -name '*.apk' \) | sort | head -1)
           [ -n "$appfile" ] || { echo "::error::no .app or .apk under $d"; exit 1; }
           echo "APPFILE=$appfile" >> "$GITHUB_ENV"
       - if: matrix.platform == 'ios'
