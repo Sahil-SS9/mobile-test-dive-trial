@@ -5,39 +5,47 @@ on: workflow_dispatch
 permissions:
   contents: read
 jobs:
-  build:
-    uses: ./.github/workflows/build.yml
-    with:
-      versions: '["bug", "false-fix", "fix"]'
   test:
-    needs: build
     strategy:
       fail-fast: false
       matrix:
         include:
           - { platform: android, runner: ubuntu-latest }
-          - { platform: ios, runner: macos-15 }
+          - { platform: ios, runner: macos-latest }
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 90
+    timeout-minutes: 150
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          pattern: app-${{ matrix.platform }}-*
-          merge-multiple: true
-          path: apps
-      - name: Unpack the apps
-        run: |
-          for d in apps/*/; do
-            if [ -f "$d/app-ios.tgz" ]; then tar xzf "$d/app-ios.tgz" -C "$d" && rm "$d/app-ios.tgz"; fi
-            rm -f "$d/sha256.txt"
-          done
-          ls -laR apps | head -40
       - if: matrix.platform == 'ios'
         name: Latest Xcode
         run: sudo xcode-select -s "$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 20
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "17"
+      # Built here, not in a job of its own: every extra Mac job is another wait that GitHub can cancel.
+      - name: Build Tiny Todo with the bug, with a fix that does nothing, and with the fix
+        env:
+          PLATFORM: ${{ matrix.platform }}
+        run: |
+          set -euo pipefail
+          for version in bug false-fix fix; do
+            if [ "$version" != bug ]; then git apply "tests/$version.patch"; fi
+            for attempt in 1 2 3; do # Maven Central sometimes answers "too many requests"
+              if bash "scripts/build/$PLATFORM.sh" demo-app expo; then break; fi
+              if [ "$attempt" = 3 ]; then tail -60 results/build-*.log; exit 1; fi
+              sleep 60
+            done
+            mkdir -p "apps/$version"
+            if [ "$PLATFORM" = android ]; then mv app.apk "apps/$version/"; else tar xzf app-ios.tgz -C "apps/$version" && rm app-ios.tgz; fi
+            if [ "$version" != bug ]; then git apply -R "tests/$version.patch"; fi
+          done
+          ls -la apps/*
       - name: Keep the iPhone's keyboard on the screen
         if: matrix.platform == 'ios'
         run: defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false
