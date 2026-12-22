@@ -3,6 +3,8 @@
 # It reads CONTROLLER, PLATFORM, APP, PATHS and PHONE from the environment.
 set -uo pipefail
 unset ANTHROPIC_API_KEY
+# One background service for everything. Without this, `replay` starts another, which keeps hold of the phone.
+export AGENT_DEVICE_STATE_DIR=$HOME/.agent-device
 mkdir -p "$PATHS"
 if [ "$PLATFORM" = android ]; then on=(--platform android --serial "$PHONE"); else on=(--platform ios --udid "$PHONE"); fi
 ad() { agent-device "$@" --session trial; }

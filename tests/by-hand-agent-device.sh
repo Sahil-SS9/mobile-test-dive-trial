@@ -10,6 +10,8 @@ rm -rf "$out"
 mkdir -p "$out"
 export AD_VAR_PASSWORD=tinytodo1 # Tiny Todo's made-up test password. The saved path holds only its name.
 export AGENT_DEVICE_NO_UPDATE_NOTIFIER=1
+# One background service for everything. Without this, `replay` starts another, which keeps hold of the phone.
+export AGENT_DEVICE_STATE_DIR=$HOME/.agent-device
 if [ "$platform" = android ]; then on=(--platform android --serial "$PHONE"); else on=(--platform ios --udid "$PHONE"); fi
 
 ad() { agent-device "$@" --session trial; }

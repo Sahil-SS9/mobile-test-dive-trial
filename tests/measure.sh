@@ -7,6 +7,8 @@ file=$1 goals=$2 limit=$3
 here=$(cd "$(dirname "$0")" && pwd)
 key=$ANTHROPIC_API_KEY
 unset ANTHROPIC_API_KEY # only the agent gets it
+# One background service for everything. Without this, `replay` starts another, which keeps hold of the phone.
+export AGENT_DEVICE_STATE_DIR=$HOME/.agent-device
 results=$PATHS/results.tsv
 mkdir -p "$PATHS"
 if [ "$PLATFORM" = android ]; then on=(--platform android --serial "$PHONE"); else on=(--platform ios --udid "$PHONE"); fi
