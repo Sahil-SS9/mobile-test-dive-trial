@@ -1,0 +1,9 @@
+{
+  "localsend": {
+    "android": {
+      "id": "org.localsend.localsend_app",
+      "url": "https://github.com/localsend/localsend/releases/download/v1.19.1/LocalSend-1.19.1-android-x64.apk",
+      "sha256": "137205a00e0b4fe73886f6e1e4bbb5d5569786020f042568e0df0a541f69631a"
+    }
+  }
+}

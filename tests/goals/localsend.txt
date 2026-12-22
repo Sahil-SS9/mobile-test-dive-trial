@@ -1,0 +1,6 @@
+# LocalSend 1.19.1. It works with no account.
+Change the app's appearance to the dark theme in its settings.
+Change this phone's name in the settings to "Kitchen phone".
+On the Send page, choose to send text, write "Buy oat milk" and confirm it, so that it's listed as chosen.
+Open the page that says what LocalSend is, from the settings.
+Turn on the setting that saves received files to the history off, or if it's already off, on. End on words that show the new state, or open the history page and end there.

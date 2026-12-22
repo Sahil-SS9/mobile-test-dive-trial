@@ -1,0 +1,84 @@
+name: Real apps
+# Milestone 3: an agent records paths in a real app with one controller, and each path is replayed once.
+# It spends money on the model, so it only ever starts by hand.
+on:
+  workflow_dispatch:
+    inputs:
+      platform:
+        description: android or ios
+        required: true
+      apps:
+        description: A JSON list of names from tests/apps.json
+        required: true
+      controllers:
+        description: The controllers to try
+        default: '["phonedriver", "agent-device"]'
+      limit:
+        description: The most one agent may spend, in dollars
+        default: "0.50"
+permissions:
+  contents: read
+jobs:
+  measure:
+    strategy:
+      fail-fast: false
+      matrix:
+        app: ${{ fromJSON(inputs.apps) }}
+        controller: ${{ fromJSON(inputs.controllers) }}
+    runs-on: ${{ inputs.platform == 'ios' && 'macos-latest' || 'ubuntu-latest' }}
+    timeout-minutes: 120
+    env:
+      AGENT_DEVICE_VERSION: 0.22.10
+      CLAUDE_CODE_VERSION: 2.1.355
+      PLATFORM: ${{ inputs.platform }}
+      CONTROLLER: ${{ matrix.controller }}
+      NAME: ${{ matrix.app }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - if: inputs.platform == 'ios'
+        name: Latest Xcode, with the keyboard kept on the screen
+        run: |
+          sudo xcode-select -s "$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)"
+          defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false
+      - name: Get the app
+        run: |
+          set -euo pipefail
+          app() { jq -er --arg n "$NAME" --arg p "$PLATFORM" ".[\$n][\$p].$1" tests/apps.json; }
+          echo "APP=$(app id)" >> "$GITHUB_ENV"
+          curl -fsSL --retry 3 -o app.apk "$(app url)"
+          echo "$(app sha256)  app.apk" | shasum -a 256 -c -
+          echo "FILE=app.apk" >> "$GITHUB_ENV"
+      - if: matrix.controller == 'phonedriver'
+        name: Start a phone, with phonedriver
+        uses: hridaya423/phonedriver@fbd2e17268254863b3943fb4f6001c354ecf612c # v0.2.1
+        with:
+          platform: ${{ inputs.platform }}
+          version: 0.2.1
+          runs: tests/hello.steps # opens Settings, because the action needs one saved path
+      - if: matrix.controller == 'agent-device'
+        name: Start a phone, with agent-device
+        run: |
+          bash tests/start-phone.sh "$PLATFORM"
+          npm install --global --silent "agent-device@$AGENT_DEVICE_VERSION"
+          agent-device plugins add "@agent-device/replay@$AGENT_DEVICE_VERSION"
+      - run: npm install --global --silent "@anthropic-ai/claude-code@$CLAUDE_CODE_VERSION"
+      - name: Record the paths and replay each once
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          AGENT_DEVICE_NO_UPDATE_NOTIFIER: 1
+          LIMIT: ${{ inputs.limit }}
+        run: |
+          export PHONE="${PHONE:-${PHONEDRIVER_DEVICE#*:}}" PATHS="$PWD/paths"
+          bash tests/measure.sh "$FILE" "tests/goals/$NAME.txt" "$LIMIT"
+          { echo "### $NAME, $PLATFORM, $CONTROLLER"; cat paths/results.txt; echo '```'; cat paths/results.tsv; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: paths-${{ inputs.platform }}-${{ matrix.app }}-${{ matrix.controller }}
+          path: paths
+          if-no-files-found: error
