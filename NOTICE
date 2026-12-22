@@ -1,0 +1,12 @@
+mobile-test-dive-trial
+
+demo-app/ and scripts/build/ are copied unchanged from mobile-agent-testers,
+commit fd5cab6786a2333dc5127d4d564b2134741c054d:
+  https://github.com/pierridotite/mobile-agent-testers
+  Copyright (c) 2026 Pierre Raffalli, MIT licence (LICENSE.mobile-agent-testers).
+
+phonedriver (https://github.com/hridaya423/phonedriver) is a separate program
+under AGPL-3.0. This repository only downloads its released binary, through its
+own GitHub action, and copies none of its code.
+
+Everything else here is MIT, see LICENSE.
