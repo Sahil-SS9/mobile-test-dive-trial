@@ -49,7 +49,13 @@ jobs:
           set -euo pipefail
           if [ "$VERSION" != bug ]; then git apply "tests/$VERSION.patch"; fi
           git diff --stat
-          bash "scripts/build/$PLATFORM.sh" demo-app expo
+          # Maven Central and CocoaPods sometimes answer "too many requests", so a failed build gets two more tries.
+          for attempt in 1 2 3; do
+            if bash "scripts/build/$PLATFORM.sh" demo-app expo; then break; fi
+            if [ "$attempt" = 3 ]; then tail -60 results/build-*.log; exit 1; fi
+            echo "::warning::the build failed, trying again in a minute"
+            sleep 60
+          done
           mkdir -p "out/$VERSION"
           if [ "$PLATFORM" = android ]; then mv app.apk "out/$VERSION/"; else mv app-ios.tgz "out/$VERSION/"; fi
           ( cd "out/$VERSION" && shasum -a 256 * | tee sha256.txt )
