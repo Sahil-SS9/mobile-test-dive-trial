@@ -38,6 +38,12 @@ item() {
 }
 fill() { ref=$(item "$1") || stop "\"$1\" isn't on the screen"; shift; must ad fill "$ref" "$@"; }
 
+# Wait for a label on the screen. iPhone snapshots sometimes fail for a moment right after a screen changes, so try again.
+waitfor() {
+  for i in 1 2 3 4 5; do ad wait "$1" "$2" && return 0; sleep 2; done
+  return 1
+}
+
 # Every word on the screen, from one look, one item to a line.
 words() { ad snapshot --json > "$1" && jq -r '.. | objects | select(.ref? or .type?) | .label?, .value? | strings' "$1"; }
 
@@ -56,10 +62,10 @@ fill Email "ada@example.com"
 fill Password "$AD_VAR_PASSWORD" --record-as PASSWORD
 if [ "$platform" = ios ]; then must ad keyboard enter; fi # the keyboard hides Continue, and Return closes it
 must ad press 'role=button label="Continue"'
-must ad wait 'label="4 tasks"' 10000
+must waitfor 'label="4 tasks"' 10000
 must ad session save-script
 must ad press 'role=button label="Add"'
-must ad wait 'label="5 tasks"' 10000
+must waitfor 'label="5 tasks"' 10000
 must ad screenshot "$out/found.png"
 grep -q "$AD_VAR_PASSWORD" "$out/path.ad" && stop "the saved path holds the password"
 
