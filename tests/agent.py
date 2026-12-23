@@ -44,6 +44,21 @@ def ask(model, messages, timeout):
             raise SystemExit(f"the model didn't answer: {x}")
 
 
+def compact(messages, keep=14):
+    """Keep the recent turns whole; shorten older tool output, which only repeats screens that are gone."""
+    out = [messages[0]]
+    cut = len(messages) - keep
+    for i, m in enumerate(messages[1:], 1):
+        if i <= cut:
+            m = dict(m)
+            if m.get("role") == "tool":
+                m["content"] = m.get("content", "")[:200] + " …(earlier screen omitted)"
+            elif m.get("role") == "assistant" and m.get("content"):
+                m["content"] = m["content"][:300]
+        out.append(m)
+    return out
+
+
 def run_phone(command):
     """Run the phone script with a command split into words, never through a shell."""
     try:
@@ -64,8 +79,8 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument("brief"); p.add_argument("goals")
     p.add_argument("--model", default=os.environ.get("AGENT_MODEL", "glm-5.4"))
-    p.add_argument("--max-turns", type=int, default=80)
-    p.add_argument("--max-tokens", type=int, default=800000, help="stop after this many prompt tokens in total")
+    p.add_argument("--max-turns", type=int, default=120)
+    p.add_argument("--max-tokens", type=int, default=2000000, help="stop after this many prompt tokens in total")
     p.add_argument("--timeout", type=int, default=300)
     p.add_argument("--out", default="")
     a = p.parse_args()
@@ -77,9 +92,10 @@ def main():
     messages = [{"role": "system", "content": system}, {"role": "user", "content": "Begin."}]
     turns = calls = prompt_tokens = completion_tokens = 0
     final = ""
+    log = open(a.out + ".messages.jsonl", "w") if a.out else None
     while turns < a.max_turns and prompt_tokens < a.max_tokens:
         turns += 1
-        reply = ask(a.model, messages, a.timeout)
+        reply = ask(a.model, compact(messages), a.timeout)
         u = reply.get("usage") or {}
         prompt_tokens += int(u.get("prompt_tokens") or 0)
         completion_tokens += int(u.get("completion_tokens") or 0)
@@ -87,6 +103,7 @@ def main():
         messages.append({k: msg[k] for k in ("role", "content", "tool_calls") if msg.get(k) is not None})
         if not msg.get("tool_calls"):
             final = (msg.get("content") or "").strip()
+            if log: log.write(json.dumps({"turn": turns, "final": final}) + "\n")
             break
         for tc in msg["tool_calls"]:
             calls += 1
@@ -96,6 +113,8 @@ def main():
                 cmd = ""
             result = run_phone(cmd)
             print(f"[{turns}] phone {cmd!r} -> {result.splitlines()[0] if result else ''}"[:300], file=sys.stderr)
+            if log:
+                log.write(json.dumps({"turn": turns, "command": cmd}) + "\n"); log.flush()
             messages.append({"role": "tool", "tool_call_id": tc.get("id", "x"), "content": result})
     summary = {"model": a.model, "turns": turns, "calls": calls, "prompt_tokens": prompt_tokens,
                "completion_tokens": completion_tokens, "final": final, "stopped_early": not final}

@@ -14,6 +14,11 @@ use="phone begin <number> | look | tap <@ref or name> | type <text> <@ref or nam
 # agent-device wants a selector where a person would say a name.
 sel() { case "$1" in @*) echo "$1" ;; *) echo "label=\"${1//\"/\\\"}\"" ;; esac; }
 
+# An item number is only good for the screen last printed. The agent must not touch a number it never saw,
+# and after any action the screen has changed, so its numbers are refused until the agent looks again.
+seen() { [ -f "$PATHS/.seen" ] && grep -qE "(^|[[:space:]])${1//@/@}([[:space:]]|$)" "$PATHS/.seen"; }
+forget() { rm -f "$PATHS/.seen"; }
+
 # Every word on the screen, one item to a line, the same way for both controllers' own reading.
 words() {
   if [ "$CONTROLLER" = phonedriver ]; then phonedriver snapshot; else ad snapshot; fi
@@ -44,22 +49,26 @@ case "$action" in
     else ad open "$APP" --relaunch --save-script="$PATHS/$1.ad" --force "${on[@]}"; fi
     sleep 3
     words > "$PATHS/$1.first.txt"
+    cp "$PATHS/$1.first.txt" "$PATHS/.seen" # the item numbers the agent may use now
+    cat "$PATHS/$1.first.txt"
     ;;
-  look) if [ "$CONTROLLER" = phonedriver ]; then phonedriver snapshot; else ad snapshot -i; fi ;;
+  look) words > "$PATHS/.seen.tmp" && mv "$PATHS/.seen.tmp" "$PATHS/.seen"; cat "$PATHS/.seen" ;;
   tap)
     [ "$#" = 1 ] || no "$use"
-    if [ "$CONTROLLER" = phonedriver ]; then phonedriver tap "$1"; else ad press "$(sel "$1")" --settle; fi
-    ;;
+    if [[ "$1" == @* ]] && ! seen "$1"; then no "item $1 isn't on the screen you last looked at. Look first, then use a number from that screen"; fi
+    forget; out=$(if [ "$CONTROLLER" = phonedriver ]; then phonedriver tap "$1"; else ad press "$(sel "$1")" --settle; fi); code=$?
+    printf '%s\n' "$out"; exit $code ;;
   type)
     [ "$#" = 2 ] || no "$use"
-    if [ "$CONTROLLER" = phonedriver ]; then phonedriver type "$1" --into "$2"; else ad fill "$(sel "$2")" "$1" --settle; fi
-    ;;
+    if [[ "$2" == @* ]] && ! seen "$2"; then no "item $2 isn't on the screen you last looked at. Look first, then use a number from that screen"; fi
+    forget; out=$(if [ "$CONTROLLER" = phonedriver ]; then phonedriver type "$1" --into "$2"; else ad fill "$(sel "$2")" "$1" --settle; fi); code=$?
+    printf '%s\n' "$out"; exit $code ;;
   scroll)
     case "${1:-}" in up | down) ;; *) no "$use" ;; esac
-    if [ "$CONTROLLER" = phonedriver ]; then phonedriver scroll "$1"; else ad scroll "$1" --settle; fi
-    ;;
-  back) if [ "$CONTROLLER" = phonedriver ]; then phonedriver press back; else ad back; fi ;;
-  enter) if [ "$CONTROLLER" = phonedriver ]; then phonedriver press enter; else ad keyboard enter; fi ;;
+    forget; out=$(if [ "$CONTROLLER" = phonedriver ]; then phonedriver scroll "$1"; else ad scroll "$1" --settle; fi); code=$?
+    printf '%s\n' "$out"; exit $code ;;
+  back) forget; if [ "$CONTROLLER" = phonedriver ]; then phonedriver press back; else ad back; fi ;;
+  enter) forget; if [ "$CONTROLLER" = phonedriver ]; then phonedriver press enter; else ad keyboard enter; fi ;;
   end)
     { [ "$#" = 2 ] && [ -n "$2" ]; } || no "$use"
     [ "$1" = "$(cat "$PATHS/now" 2> /dev/null)" ] || no "path $1 isn't the one you began"
@@ -73,6 +82,9 @@ case "$action" in
         "$PATHS/$1.steps" > "$PATHS/$1.tmp" && [ -s "$PATHS/$1.tmp" ] || no "the path has no beginning"
       mv "$PATHS/$1.tmp" "$PATHS/$1.steps"
     else
+      if grep -E '^press "' "$PATHS/$1.ad" | grep -qv 'label=\|id=\|text='; then
+        no "the path taps something with no name (a container). Begin $1 again and tap items by their label or item number"
+      fi
       ad close > "$PATHS/$1.saved.txt" 2>&1 || no "the path could not be saved: $(cat "$PATHS/$1.saved.txt")"
     fi
     printf '%s' "$2" > "$PATHS/$1.ends"

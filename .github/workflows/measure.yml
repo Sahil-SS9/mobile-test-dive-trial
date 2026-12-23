@@ -15,7 +15,7 @@ on:
         default: '["phonedriver", "agent-device"]'
       max_turns:
         description: The most model turns one agent may take
-        default: "80"
+        default: "120"
 permissions:
   contents: read
 jobs:

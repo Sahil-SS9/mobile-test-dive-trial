@@ -22,7 +22,7 @@ fi
 
 # 1. The agent. It can run one command, `phone`, and it stops at the turn limit. The key is the owner's Ollama Cloud one.
 python3 "$here/agent.py" "$here/explore.md" "$goals" --model "${AGENT_MODEL:-glm-5.4}" \
-  --max-turns "${MAX_TURNS:-80}" --max-tokens "${MAX_TOKENS:-800000}" --out "$PATHS/agent.json" \
+  --max-turns "${MAX_TURNS:-120}" --max-tokens "${MAX_TOKENS:-2000000}" --out "$PATHS/agent.json" \
   > /dev/null 2> "$PATHS/agent-errors.txt" || stop "the agent gave no answer: $(tail -c 300 "$PATHS/agent-errors.txt")"
 jq -r '"agent: \(.model), \(.turns) turns, \(.calls) calls, \(.prompt_tokens) + \(.completion_tokens) tokens"' "$PATHS/agent.json" |
   tee "$PATHS/results.txt" || stop "the agent wrote no summary"
