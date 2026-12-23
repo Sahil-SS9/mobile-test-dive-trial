@@ -1,0 +1,6 @@
+# Openreads 2.13.0. It needs no account.
+Add a book to your list: title "The Hobbit", author "Tolkien", so it appears in the list.
+Change the status of "The Hobbit" to "Currently reading" so it is shown under that status.
+Switch the app's theme to dark.
+Open the statistics or achievements screen.
+Search or filter your books for "Hobbit" so only that book is shown.

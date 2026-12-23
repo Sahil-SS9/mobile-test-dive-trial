@@ -1,0 +1,6 @@
+# Lichess mobile 0.33.1. It can be used without an account.
+Open the Play menu and start a game against the computer (any level), make one move, and leave the game on screen showing that move.
+Open the Puzzles section and start a puzzle so the board is shown.
+Open the Learn section (or the Learn/ Practice menu).
+Switch the board theme or app theme to dark in the settings.
+Open the Play menu and choose Play with a friend, so the challenge screen is shown.

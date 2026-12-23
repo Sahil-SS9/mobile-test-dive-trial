@@ -26,7 +26,7 @@ jobs:
         app: ${{ fromJSON(inputs.apps) }}
         controller: ${{ fromJSON(inputs.controllers) }}
     runs-on: ${{ inputs.platform == 'ios' && 'macos-latest' || 'ubuntu-latest' }}
-    timeout-minutes: 120
+    timeout-minutes: 180
     env:
       AGENT_DEVICE_VERSION: 0.22.10
       AGENT_MODEL: ${{ vars.AGENT_MODEL || 'glm-5.4' }}
@@ -51,9 +51,29 @@ jobs:
           set -euo pipefail
           app() { jq -er --arg n "$NAME" --arg p "$PLATFORM" ".[\$n][\$p].$1" tests/apps.json; }
           echo "APP=$(app id)" >> "$GITHUB_ENV"
-          curl -fsSL --retry 3 -o app.apk "$(app url)"
-          echo "$(app sha256)  app.apk" | shasum -a 256 -c -
-          echo "FILE=app.apk" >> "$GITHUB_ENV"
+          if [ "$PLATFORM" = android ]; then
+            curl -fsSL --retry 3 -o app.apk "$(app url)"
+            echo "$(app sha256)  app.apk" | shasum -a 256 -c -
+            echo "FILE=app.apk" >> "$GITHUB_ENV"
+          else
+            git clone -q --depth 1 --branch "$(app ref)" "$(app repo)" src
+            echo "SRC=$PWD/src/$(app dir)" >> "$GITHUB_ENV"
+          fi
+      - if: inputs.platform == 'ios'
+        uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
+        with:
+          flutter-version: 3.50.3
+          channel: stable
+          cache: true
+      - if: inputs.platform == 'ios'
+        name: Build the iPhone app
+        run: |
+          set -euo pipefail
+          (cd "$SRC" && flutter pub get && flutter build ios --simulator --debug)
+          mkdir -p apps/app
+          cp -R "$SRC"/build/ios/iphonesimulator/*.app apps/app/
+          ls -d apps/app/*.app | sort | head -1 > /dev/null
+          echo "FILE=$(ls -d "$PWD"/apps/app/*.app | sort | head -1)" >> "$GITHUB_ENV"
       - if: matrix.controller == 'phonedriver'
         name: Start a phone, with phonedriver
         uses: hridaya423/phonedriver@fbd2e17268254863b3943fb4f6001c354ecf612c # v0.2.1
