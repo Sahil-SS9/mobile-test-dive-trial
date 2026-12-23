@@ -16,7 +16,8 @@ sel() { case "$1" in @*) echo "$1" ;; *) echo "label=\"${1//\"/\\\"}\"" ;; esac;
 
 # An item number is only good for the screen last printed. The agent must not touch a number it never saw,
 # and after any action the screen has changed, so its numbers are refused until the agent looks again.
-seen() { [ -f "$PATHS/.seen" ] && grep -qE "(^|[[:space:]])${1//@/@}([[:space:]]|$)" "$PATHS/.seen"; }
+seen() { # a number may carry agent-device's screen suffix, as @e22-s650854
+  local r="${1%%-s*}"; [ -f "$PATHS/.seen" ] && grep -qE "(^|[[:space:]])$r([[:space:]]|$|-s[0-9]+)" "$PATHS/.seen"; }
 forget() { rm -f "$PATHS/.seen"; }
 
 # Every word on the screen, one item to a line, the same way for both controllers' own reading.
