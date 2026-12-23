@@ -23,6 +23,13 @@ stop() { # say why, and keep what the phone shows now
 }
 must() { "$@" || stop "\"$*\" failed, so nothing was proven"; }
 
+# Open the app to record its first steps. The iPhone runner sometimes needs a second try when its bridge is still starting.
+openapp() {
+  local i
+  for i in 1 2 3; do ad open "$app" --relaunch --save-script="$out/path.ad" "${on[@]}" && return 0; sleep 5; done
+  return 1
+}
+
 fresh() {
   ad close > /dev/null 2>&1 # ends the last try. There may be none
   must agent-device settings clear-app-state "$app" "${on[@]}"
@@ -56,7 +63,7 @@ echo "$platform on ${ImageOS:-this computer} ${ImageVersion:-}, agent-device $(a
 must agent-device install "$app" "$bug" "${on[@]}"
 if [ "$platform" = ios ]; then must agent-device prepare ios-runner "${on[@]}" --timeout 600000; fi
 fresh
-must ad open "$app" --relaunch --save-script="$out/path.ad" "${on[@]}"
+must openapp
 fill Name "Ada"
 fill Email "ada@example.com"
 fill Password "$AD_VAR_PASSWORD" --record-as PASSWORD
