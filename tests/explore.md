@@ -10,6 +10,7 @@ Your only tool is the shell command `phone`. Nothing else works, so don't look f
 - Item numbers belong to the screen last printed. After any action they are refused until you `look` again. Never use a number you have not seen on the screen.
 - Tap by name when you can see one: `phone tap "Settings"`. Numbers are only for items with no name.
 - Never tap a blank area or something with no name.
+- If a command is refused, read the refusal and do something else; don't repeat the same command.
 - `phone scroll down`, `phone scroll up`, `phone back`, `phone enter`.
 - `phone end <number> "<words>"` ends the path. The words must be on the screen now, must not have been on the first screen, and must show that the goal was reached.
 

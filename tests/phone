@@ -26,6 +26,8 @@ words() {
 }
 
 fresh() {
+  # Clearing the app's data must leave the phone exactly as the first run of the app did: no permissions granted yet,
+  # no logins. Otherwise a first-run dialog the path recorded is gone on replay.
   if [ "$CONTROLLER" = phonedriver ]; then
     phonedriver apps clear "$APP" > /dev/null && phonedriver expect alerts:allow > /dev/null || return 1
     if [ "$PLATFORM" = ios ]; then phonedriver shell "simctl keychain reset" > /dev/null; fi
@@ -33,6 +35,13 @@ fresh() {
     ad close > /dev/null 2>&1
     agent-device settings clear-app-state "$APP" "${on[@]}" > /dev/null || return 1
     if [ "$PLATFORM" = ios ]; then agent-device settings reset-keychain clear "${on[@]}" > /dev/null; fi
+  fi
+  if [ "$PLATFORM" = android ]; then
+    local adb=${ANDROID_HOME:+$ANDROID_HOME/platform-tools/}adb; command -v "$adb" > /dev/null || adb=adb
+    "$adb" -s "$PHONE" shell pm reset-permissions > /dev/null 2>&1 || true
+    "$adb" -s "$PHONE" shell appops reset "$APP" > /dev/null 2>&1 || true
+  else
+    xcrun simctl privacy "$PHONE" reset all > /dev/null 2>&1 || true
   fi
 }
 
@@ -87,6 +96,8 @@ case "$action" in
         no "the path taps something with no name (a container). Begin $1 again and tap items by their label or item number"
       fi
       ad close > "$PATHS/$1.saved.txt" 2>&1 || no "the path could not be saved: $(cat "$PATHS/$1.saved.txt")"
+      # After opening the app, let the screen settle before the first step, as it had settled while recording.
+      awk '{print} /^open / && !done {print "wait stable"; done=1}' "$PATHS/$1.ad" > "$PATHS/$1.ad.tmp" && mv "$PATHS/$1.ad.tmp" "$PATHS/$1.ad"
     fi
     printf '%s' "$2" > "$PATHS/$1.ends"
     echo "saved path $1"
