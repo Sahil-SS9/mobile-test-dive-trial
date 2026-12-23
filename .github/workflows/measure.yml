@@ -13,9 +13,9 @@ on:
       controllers:
         description: The controllers to try
         default: '["phonedriver", "agent-device"]'
-      limit:
-        description: The most one agent may spend, in dollars
-        default: "0.50"
+      max_turns:
+        description: The most model turns one agent may take
+        default: "80"
 permissions:
   contents: read
 jobs:
@@ -29,7 +29,8 @@ jobs:
     timeout-minutes: 120
     env:
       AGENT_DEVICE_VERSION: 0.22.10
-      CLAUDE_CODE_VERSION: 2.1.355
+      AGENT_MODEL: ${{ vars.AGENT_MODEL || 'glm-5.4' }}
+      MAX_TURNS: ${{ inputs.max_turns }}
       PLATFORM: ${{ inputs.platform }}
       CONTROLLER: ${{ matrix.controller }}
       NAME: ${{ matrix.app }}
@@ -66,15 +67,13 @@ jobs:
           bash tests/start-phone.sh "$PLATFORM"
           npm install --global --silent "agent-device@$AGENT_DEVICE_VERSION"
           agent-device plugins add "@agent-device/replay@$AGENT_DEVICE_VERSION"
-      - run: npm install --global --silent "@anthropic-ai/claude-code@$CLAUDE_CODE_VERSION"
       - name: Record the paths and replay each once
         env:
-          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          OLLAMA_API_KEY: ${{ secrets.OLLAMA_API_KEY }}
           AGENT_DEVICE_NO_UPDATE_NOTIFIER: 1
-          LIMIT: ${{ inputs.limit }}
         run: |
           export PHONE="${PHONE:-${PHONEDRIVER_DEVICE#*:}}" PATHS="$PWD/paths"
-          bash tests/measure.sh "$FILE" "tests/goals/$NAME.txt" "$LIMIT"
+          bash tests/measure.sh "$FILE" "tests/goals/$NAME.txt"
           { echo "### $NAME, $PLATFORM, $CONTROLLER"; cat paths/results.txt; echo '```'; cat paths/results.tsv; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()

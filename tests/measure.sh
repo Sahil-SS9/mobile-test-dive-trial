@@ -1,12 +1,10 @@
 #!/usr/bin/env bash
 # Milestone 3, one app on one phone: an agent records a path for each goal, then each path is replayed once.
-# It reads CONTROLLER, PLATFORM, APP, PATHS, PHONE and ANTHROPIC_API_KEY from the environment.
+# It reads CONTROLLER, PLATFORM, APP, PATHS, PHONE and OLLAMA_API_KEY from the environment.
 # Usage: measure.sh <app file> <file with one goal to a line> <most to spend, in dollars>
 set -uo pipefail
-file=$1 goals=$2 limit=$3
+file=$1 goals=$2
 here=$(cd "$(dirname "$0")" && pwd)
-key=$ANTHROPIC_API_KEY
-unset ANTHROPIC_API_KEY # only the agent gets it
 # One background service for everything. Without this, `replay` starts another, which keeps hold of the phone.
 export AGENT_DEVICE_STATE_DIR=$HOME/.agent-device
 results=$PATHS/results.tsv
@@ -22,20 +20,14 @@ else
   if [ "$PLATFORM" = ios ]; then agent-device prepare ios-runner "${on[@]}" --timeout 600000 || stop "agent-device couldn't start on the iPhone"; fi
 fi
 
-# 1. The agent. It can run one command, `phone`, and it stops when it has spent the limit.
-PATH="$here:$PATH" ANTHROPIC_API_KEY=$key claude -p "$(cat "$here/explore.md")
-
-# The goals
-
-$(grep -v '^#' "$goals" | grep . | cat -n)" \
-  --model "${MODEL:-sonnet}" --max-turns 250 --max-budget-usd "$limit" --output-format json \
-  --bare --tools Bash --allowedTools "Bash(phone:*)" \
-  > "$PATHS/agent.json" 2> "$PATHS/agent-errors.txt"
-jq -r '"agent: \(.subtype), \(.num_turns) turns, $\(.total_cost_usd)"' "$PATHS/agent.json" | tee "$PATHS/results.txt" ||
-  stop "the agent gave no answer: $(head -c 300 "$PATHS/agent-errors.txt")"
-
+# 1. The agent. It can run one command, `phone`, and it stops at the turn limit. The key is the owner's Ollama Cloud one.
+python3 "$here/agent.py" "$here/explore.md" "$goals" --model "${AGENT_MODEL:-glm-5.4}" \
+  --max-turns "${MAX_TURNS:-80}" --max-tokens "${MAX_TOKENS:-800000}" --out "$PATHS/agent.json" \
+  > /dev/null 2> "$PATHS/agent-errors.txt" || stop "the agent gave no answer: $(tail -c 300 "$PATHS/agent-errors.txt")"
+jq -r '"agent: \(.model), \(.turns) turns, \(.calls) calls, \(.prompt_tokens) + \(.completion_tokens) tokens"' "$PATHS/agent.json" |
+  tee "$PATHS/results.txt" || stop "the agent wrote no summary"
 # An agent that never ran says nothing about a controller, so it must not count as five lost paths.
-jq -e '.is_error and .num_turns <= 1' "$PATHS/agent.json" > /dev/null && stop "the agent didn't run: $(jq -r .result "$PATHS/agent.json")"
+[ "$(jq .calls "$PATHS/agent.json")" -gt 0 ] || stop "the agent didn't run: $(tail -c 200 "$PATHS/agent-errors.txt")"
 
 # 2. The first replay of each path. It finishes only if every step ran and the screen shows the words the path ends on.
 n=0

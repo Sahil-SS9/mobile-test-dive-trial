@@ -1,0 +1,108 @@
+#!/usr/bin/env python3
+"""The testing agent for milestone 3, on an OpenAI-compatible model (Ollama Cloud).
+
+It gets one tool, `phone`, which runs the phone script beside this file. It reads the job from a
+brief (explore.md) and a goals file, and stops when the model gives a final answer or runs out of turns.
+"""
+import argparse, json, os, shlex, subprocess, sys, time, urllib.error, urllib.request
+
+BASE = os.environ.get("OLLAMA_BASE_URL", "https://ollama.com/v1").rstrip("/")
+KEY = os.environ.get("OLLAMA_API_KEY", "")
+PHONE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "phone")
+ALLOWED = {"begin", "look", "tap", "type", "scroll", "back", "enter", "end"}
+TOOL = {
+    "type": "function",
+    "function": {
+        "name": "phone",
+        "description": "Run one command on the phone. The only way to see or touch the phone.",
+        "parameters": {
+            "type": "object",
+            "properties": {"command": {"type": "string",
+                         "description": 'One command, such as: begin 1 | look | tap "@e5" | type "Ada" "@e3" | scroll down | back | enter | end 1 "words"'}},
+            "required": ["command"],
+        },
+    },
+}
+
+
+def ask(model, messages, timeout):
+    body = json.dumps({"model": model, "messages": messages, "tools": [TOOL], "tool_choice": "auto", "stream": False}).encode()
+    req = urllib.request.Request(BASE + "/chat/completions", data=body, headers={
+        "Authorization": "Bearer " + KEY, "Content-Type": "application/json"})
+    for attempt in range(4):
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                return json.loads(r.read())
+        except urllib.error.HTTPError as x:
+            text = x.read()[:300].decode("utf-8", "replace")
+            if x.code in (429, 500, 502, 503, 504) and attempt < 3:
+                time.sleep(10 * (attempt + 1)); continue
+            raise SystemExit(f"the model refused: HTTP {x.code}: {text}")
+        except (urllib.error.URLError, TimeoutError) as x:
+            if attempt < 3:
+                time.sleep(5 * (attempt + 1)); continue
+            raise SystemExit(f"the model didn't answer: {x}")
+
+
+def run_phone(command):
+    """Run the phone script with a command split into words, never through a shell."""
+    try:
+        words = shlex.split(command)
+    except ValueError as x:
+        return f"refused: the command can't be read ({x}). The phone commands are: begin 1, look, tap, type, scroll, back, enter, end."
+    if not words or words[0] not in ALLOWED:
+        return "refused: there is no such phone command. Use: begin 1 | look | tap <@e5 or name> | type <text> <@e5 or name> | scroll down | scroll up | back | enter | end 1 \"words\"."
+    try:
+        r = subprocess.run([PHONE, *words], capture_output=True, text=True, timeout=240)
+    except subprocess.TimeoutExpired:
+        return "the phone took longer than four minutes to answer."
+    out = (r.stdout + (("\n" + r.stderr) if r.stderr.strip() else "")).strip()
+    return (out or f"(done, exit {r.returncode})")[:6000]
+
+
+def main():
+    p = argparse.ArgumentParser()
+    p.add_argument("brief"); p.add_argument("goals")
+    p.add_argument("--model", default=os.environ.get("AGENT_MODEL", "glm-5.4"))
+    p.add_argument("--max-turns", type=int, default=80)
+    p.add_argument("--max-tokens", type=int, default=800000, help="stop after this many prompt tokens in total")
+    p.add_argument("--timeout", type=int, default=300)
+    p.add_argument("--out", default="")
+    a = p.parse_args()
+    if not KEY:
+        raise SystemExit("no OLLAMA_API_KEY")
+    goals = [l.split(".", 1)[1].strip() if l[:1].isdigit() else l for l in open(a.goals) if l.strip() and not l.startswith("#")]
+    numbered = "\n".join(f"{i}. {g}" for i, g in enumerate(goals, 1))
+    system = open(a.brief).read() + "\n\n# The goals\n\n" + numbered
+    messages = [{"role": "system", "content": system}, {"role": "user", "content": "Begin."}]
+    turns = calls = prompt_tokens = completion_tokens = 0
+    final = ""
+    while turns < a.max_turns and prompt_tokens < a.max_tokens:
+        turns += 1
+        reply = ask(a.model, messages, a.timeout)
+        u = reply.get("usage") or {}
+        prompt_tokens += int(u.get("prompt_tokens") or 0)
+        completion_tokens += int(u.get("completion_tokens") or 0)
+        msg = reply["choices"][0]["message"]
+        messages.append({k: msg[k] for k in ("role", "content", "tool_calls") if msg.get(k) is not None})
+        if not msg.get("tool_calls"):
+            final = (msg.get("content") or "").strip()
+            break
+        for tc in msg["tool_calls"]:
+            calls += 1
+            try:
+                cmd = json.loads(tc["function"].get("arguments") or "{}").get("command", "")
+            except json.JSONDecodeError:
+                cmd = ""
+            result = run_phone(cmd)
+            print(f"[{turns}] phone {cmd!r} -> {result.splitlines()[0] if result else ''}"[:300], file=sys.stderr)
+            messages.append({"role": "tool", "tool_call_id": tc.get("id", "x"), "content": result})
+    summary = {"model": a.model, "turns": turns, "calls": calls, "prompt_tokens": prompt_tokens,
+               "completion_tokens": completion_tokens, "final": final, "stopped_early": not final}
+    if a.out:
+        open(a.out, "w").write(json.dumps(summary))
+    print(json.dumps(summary))
+
+
+if __name__ == "__main__":
+    main()
