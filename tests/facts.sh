@@ -4,7 +4,7 @@
 set -uo pipefail
 mkdir -p "$1"; cd "$1"
 keep() { local name=$1; shift; { echo "\$ phonedriver $*"; timeout 90 phonedriver "$@"; echo "[exit $?]"; } > "$name.txt" 2>&1; }
-export PHONEDRIVER_DEVICE="android:$PHONE"
+[ "$PLATFORM" = android ] && export PHONEDRIVER_DEVICE="android:$PHONE" || export PHONEDRIVER_DEVICE="sim:$PHONE"
 keep devices devices --json
 keep shell-ok shell "echo one; echo two" --json
 keep shell-fails shell "ls /no-such-folder" --json
@@ -34,7 +34,7 @@ keep expect expect alerts:allow --json
 keep hide-keyboard press hide-keyboard --json
 keep release release --json
 keep apps apps --json
-keep crash shell "am crash $APP" --json
+if [ "$PLATFORM" = android ]; then keep crash shell "am crash $APP" --json; else keep simctl shell "simctl listapps" --json; keep crash shell "simctl terminate $APP" --json; fi
 sleep 2
 keep after-crash snapshot --json
 keep tap-after-crash tap "Send" --json

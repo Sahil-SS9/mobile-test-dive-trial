@@ -117,7 +117,7 @@ jobs:
         run: |
           export PATHS="$PWD/paths"
           python3 tests/measure.py "$MODE" "$NAME" "$FILE"
-      - if: always() && matrix.controller == 'phonedriver' && matrix.app == 'localsend' && inputs.platform == 'android' && inputs.mode == 'fixed'
+      - if: always() && matrix.controller == 'phonedriver' && matrix.app == 'localsend' && inputs.mode == 'fixed'
         name: Keep what phonedriver really answers
         run: bash tests/facts.sh paths/facts || true
       - name: Show the results
