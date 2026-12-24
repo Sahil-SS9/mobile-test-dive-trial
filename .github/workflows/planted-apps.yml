@@ -1,7 +1,12 @@
 name: Planted builds
 # Every version of Tiny Todo that the product's own phone test needs. They are built here, because machines are free in a
 # public repository.
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+    inputs:
+      platforms:
+        description: The platforms to build for
+        default: '["android", "ios"]'
 permissions:
   contents: read
 jobs:
@@ -9,10 +14,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { platform: android, runner: ubuntu-latest }
-          - { platform: ios, runner: macos-15 }
-    runs-on: ${{ matrix.runner }}
+        platform: ${{ fromJSON(inputs.platforms) }}
+    runs-on: ${{ matrix.platform == 'ios' && 'macos-15' || 'ubuntu-latest' }}
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -24,7 +27,8 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 20
-      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+      - if: matrix.platform == 'android' # an iPhone build needs no Java
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: "17"
