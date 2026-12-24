@@ -32,7 +32,7 @@ jobs:
       AGENT_DEVICE_VERSION: 0.22.10
       AGENT_BASE_URL: https://generativelanguage.googleapis.com/v1beta/openai
       OLLAMA_API_KEY: ${{ secrets.GEMINI_API_KEY }} # agent.py reads either name
-      AGENT_MODEL: ${{ vars.AGENT_MODEL || 'gemini-flash-latest' }}
+      AGENT_MODEL: ${{ vars.AGENT_MODEL || 'gemini-2.5-flash' }}
       MAX_TURNS: ${{ inputs.max_turns }}
       PLATFORM: ${{ inputs.platform }}
       CONTROLLER: ${{ matrix.controller }}
