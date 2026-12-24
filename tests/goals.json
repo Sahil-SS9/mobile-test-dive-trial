@@ -126,12 +126,12 @@
       {
         "goal": "Get past the welcome pages and add the finished book \"Dune\" by \"Frank Herbert\" by hand, so that it's in the list.",
         "done": { "shows": ["Dune", "Frank Herbert"], "hides": ["Add new book", "Save"] },
-        "path": [["swipe", "left"], ["swipe", "left"], ["swipe", "left"], ["tap", "Go to the app"], ["tap", "unnamed button#2"], ["tap", "Add book manually"], ["type", "Dune", "Enter the title"], ["type", "Frank Herbert", "Enter the author"], ["tap", "Save"]]
+        "path": [["swipe", "left"], ["swipe", "left"], ["swipe", "left"], ["tap", "Go to the app"], ["tap", "unnamed button#2"], ["tap", "Add book manually"], ["type", "Dune", "field#1"], ["type", "Frank Herbert", "field#3"], ["tap", "Save"]]
       },
       {
         "goal": "Change the app's theme to dark in its settings.",
         "done": { "shows": ["App theme mode", "Dark mode"], "hides": ["Follow system mode", "Light mode"] },
-        "path": [["swipe", "left"], ["swipe", "left"], ["swipe", "left"], ["tap", "Go to the app"], ["tap", "Show menu"], ["tap", "Settings"], ["tap", "Appearance"], ["tap", "App theme mode"], ["tap", "Dark mode"]]
+        "path": [["swipe", "left"], ["swipe", "left"], ["swipe", "left"], ["tap", "Go to the app"], ["tap", "Show menu"], ["tap", "Settings"], ["scroll", "down"], ["tap", "Appearance"], ["tap", "App theme mode"], ["tap", "Dark mode"]]
       },
       {
         "goal": "Open the statistics page.",
