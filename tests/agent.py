@@ -9,7 +9,7 @@ import argparse, json, os, shlex, subprocess, sys, time, urllib.error, urllib.re
 BASE = (os.environ.get("AGENT_BASE_URL") or os.environ.get("OLLAMA_BASE_URL", "https://ollama.com/v1")).rstrip("/")
 KEY = os.environ.get("AGENT_API_KEY") or os.environ.get("OLLAMA_API_KEY")
 PHONE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "phone")
-ALLOWED = {"begin", "look", "tap", "type", "scroll", "back", "enter", "end"}
+ALLOWED = {"begin", "look", "tap", "type", "scroll", "swipe", "back", "enter", "end"}
 TOOL = {
     "type": "function",
     "function": {

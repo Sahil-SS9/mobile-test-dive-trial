@@ -11,7 +11,7 @@ Your only tool is the shell command `phone`. Nothing else works, so don't look f
 - Tap by name when you can see one: `phone tap "Settings"`. Numbers are only for items with no name.
 - Never tap a blank area or something with no name.
 - If a command is refused, read the refusal and do something else; don't repeat the same command.
-- `phone scroll down`, `phone scroll up`, `phone back`, `phone enter`.
+- `phone scroll down`, `phone scroll up`, `phone swipe left`, `phone swipe right`, `phone back`, `phone enter`. Use a swipe on a welcome carousel that has no button.
 - `phone end <number> "<words>"` ends the path. The words must be on the screen now, must not have been on the first screen, and must show that the goal was reached.
 
 For each goal, in order:

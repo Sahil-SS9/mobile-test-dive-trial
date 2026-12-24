@@ -9,7 +9,7 @@ mkdir -p "$PATHS"
 if [ "$PLATFORM" = android ]; then on=(--platform android --serial "$PHONE"); else on=(--platform ios --udid "$PHONE"); fi
 ad() { agent-device "$@" --session trial; }
 no() { echo "refused: $1"; exit 2; }
-use="phone begin <number> | look | tap <@ref or name> | type <text> <@ref or name> | scroll up|down | back | enter | end <number> <words on the screen>"
+use="phone begin <number> | look | tap <@ref or name> | type <text> <@ref or name> | scroll up|down | swipe left|right | back | enter | end <number> <words on the screen>"
 
 # agent-device wants a selector where a person would say a name.
 sel() { case "$1" in @*) echo "$1" ;; *) echo "label=\"${1//\"/\\\"}\"" ;; esac; }
@@ -77,6 +77,10 @@ case "$action" in
     case "${1:-}" in up | down) ;; *) no "$use" ;; esac
     forget; out=$(if [ "$CONTROLLER" = phonedriver ]; then phonedriver scroll "$1"; else ad scroll "$1" --settle; fi); code=$?
     printf '%s\n' "$out"; exit $code ;;
+  swipe)
+    case "${1:-}" in left | right) ;; *) no "$use" ;; esac
+    forget; if [ "$CONTROLLER" = phonedriver ]; then out=$(phonedriver swipe "$1"); code=$?; printf '%s\n' "$out"; exit $code
+    else no "the swipe command is only wired for phonedriver for now"; fi ;;
   back) forget; if [ "$CONTROLLER" = phonedriver ]; then phonedriver press back; else ad back; fi ;;
   enter) forget; if [ "$CONTROLLER" = phonedriver ]; then phonedriver press enter; else ad keyboard enter; fi ;;
   end)
