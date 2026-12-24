@@ -28,7 +28,10 @@ TOOL = {
 def ask(model, messages, timeout):
     body = json.dumps({"model": model, "messages": messages, "tools": [TOOL], "tool_choice": "auto", "stream": False}).encode()
     req = urllib.request.Request(BASE + "/chat/completions", data=body, headers={
-        "Authorization": "Bearer " + KEY, "Content-Type": "application/json"})
+        "Authorization": "Bearer " + KEY, "Content-Type": "application/json",
+        # some providers sit behind Cloudflare, which turns away Python's default name
+        "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36",
+        "Accept": "application/json"})
     for attempt in range(10):
         try:
             with urllib.request.urlopen(req, timeout=timeout) as r:
