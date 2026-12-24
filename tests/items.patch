@@ -1,0 +1,21 @@
+diff --git a/demo-app/App.js b/demo-app/App.js
+index 1626225..fa234c2 100644
+--- a/demo-app/App.js
++++ b/demo-app/App.js
+@@ -51,6 +51,7 @@ function Home({ name, dark }) {
+   // BUG 5: case-sensitive search ("Apples" finds nothing)
+   const shown = tasks.filter((t) => t.title.includes(query));
+   const add = () => {
++    if (!draft.trim()) return;
+     // BUG 6: empty tasks are accepted
+     setTasks([...tasks, { id: String(Date.now()), title: draft }]);
+     setDraft('');
+@@ -63,7 +64,7 @@ function Home({ name, dark }) {
+         <Text style={styles.title}>Hi {name}, here are your tasks for today and tomorrow</Text>
+       </View>
+       {/* BUG 8: "1 tasks" */}
+-      <Text style={styles.count}>{shown.length} tasks</Text>
++      <Text style={styles.count}>{shown.length} items</Text>
+       <TextInput style={styles.input} placeholder="Search" value={query} onChangeText={setQuery} />
+       <View style={styles.row}>
+         <TextInput style={[styles.input, { flex: 1 }]} placeholder="New task" value={draft} onChangeText={setDraft} />

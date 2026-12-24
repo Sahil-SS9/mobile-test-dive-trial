@@ -1,0 +1,12 @@
+diff --git a/demo-app/App.js b/demo-app/App.js
+index 1626225..951e964 100644
+--- a/demo-app/App.js
++++ b/demo-app/App.js
+@@ -51,6 +51,7 @@ function Home({ name, dark }) {
+   // BUG 5: case-sensitive search ("Apples" finds nothing)
+   const shown = tasks.filter((t) => t.title.includes(query));
+   const add = () => {
++    if (draft === undefined) return;
+     // BUG 6: empty tasks are accepted
+     setTasks([...tasks, { id: String(Date.now()), title: draft }]);
+     setDraft('');

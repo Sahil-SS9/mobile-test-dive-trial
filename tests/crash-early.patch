@@ -1,0 +1,13 @@
+diff --git a/demo-app/App.js b/demo-app/App.js
+index 1626225..92ddd87 100644
+--- a/demo-app/App.js
++++ b/demo-app/App.js
+@@ -24,7 +24,7 @@ function SignUp({ onDone, dark }) {
+       setError('Something went wrong');
+       return;
+     }
+-    onDone(name.trim() || 'friend');
++    throw new Error('planted: the app closes too early');
+   };
+ 
+   return (
