@@ -55,9 +55,9 @@ class Item:
         value = plain(value)
         self.text = self.label if value in ("", self.label) else f"{self.label} {value}".strip()
 
-    def place(self, along=0.5):
+    def place(self, along=0.5, down=0.5):
         x, y, w, h = self.box
-        return round(x + w * along), round(y + h / 2)
+        return round(x + w * along), round(y + h * down)
 
     def line(self):
         return " ".join(p for p in (f"@{self.ref}", self.role, json.dumps(self.text, ensure_ascii=False), self.state) if p)
@@ -451,7 +451,7 @@ def do(action, *args):
     """One thing a person could do by hand. Waits up to ten seconds for whatever it names."""
     if action in ("tap", "type"):
         end = time.time() + 10 * SLOW
-        name, right = args[-1].removesuffix("~right"), args[-1].endswith("~right")
+        name, _, part = args[-1].partition("~")
         while True:
             try:
                 item = find(phone.screen(), name)
@@ -462,8 +462,10 @@ def do(action, *args):
                 time.sleep(0.7)
         if action == "type":
             phone.type(args[0], item)
-        elif right:  # where a wide row has its switch or its menu
-            phone.tap_at(*item.place(0.92))
+        elif part == "right":  # where a wide row has its switch or its menu
+            phone.tap_at(*item.place(along=0.92))
+        elif part == "top":  # a row's name, when only that answers. A tap in the middle hits the value under it
+            phone.tap_at(*item.place(down=0.25))
         else:
             phone.tap(item)
     elif action in ("scroll", "swipe"):

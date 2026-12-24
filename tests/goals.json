@@ -132,7 +132,8 @@
       {
         "goal": "Change the app's theme to dark in its settings.",
         "done": { "shows": ["App theme mode", "Dark mode"], "hides": ["Follow system mode", "Light mode"] },
-        "path": [["swipe", "left"], ["swipe", "left"], ["swipe", "left"], ["tap", "Go to the app"], ["tap", "Show menu"], ["tap", "Settings"], ["scroll", "down"], ["tap", "Appearance"], ["tap", "App theme mode"], ["tap", "Dark mode"]]
+        "path": [["swipe", "left"], ["swipe", "left"], ["swipe", "left"], ["tap", "Go to the app"], ["tap", "Show menu"], ["tap", "Settings"], ["scroll", "down"], ["tap", "Appearance"], ["tap", "App theme mode"], ["tap", "Dark mode"]],
+        "path_ios": [["swipe", "left"], ["swipe", "left"], ["swipe", "left"], ["tap", "Go to the app"], ["tap", "Show menu"], ["tap", "Settings"], ["scroll", "down"], ["tap", "Appearance"], ["tap", "App theme mode~top"], ["tap", "Dark mode"]]
       },
       {
         "goal": "Open the statistics page.",
@@ -147,7 +148,8 @@
       {
         "goal": "Change the default format of new books to Hardcover in the settings.",
         "done": { "shows": ["Default books format", "Hardcover"], "hides": ["Paperback"] },
-        "path": [["swipe", "left"], ["swipe", "left"], ["swipe", "left"], ["tap", "Go to the app"], ["tap", "Show menu"], ["tap", "Settings"], ["tap", "Default books format"], ["tap", "Hardcover"]]
+        "path": [["swipe", "left"], ["swipe", "left"], ["swipe", "left"], ["tap", "Go to the app"], ["tap", "Show menu"], ["tap", "Settings"], ["tap", "Default books format"], ["tap", "Hardcover"]],
+        "path_ios": [["swipe", "left"], ["swipe", "left"], ["swipe", "left"], ["tap", "Go to the app"], ["tap", "Show menu"], ["tap", "Settings"], ["tap", "Default books format~top"], ["tap", "Hardcover"]]
       }
     ]
   },
