@@ -5,6 +5,7 @@ Your only tool is `phone`. After every command it shows the whole screen, so you
 
 - `tap "Settings"` taps the thing with that name. `tap "@e5"` taps by number. Numbers are only good for the newest screen.
 - `type "oat milk" "field#1"` types into the first text field. A field's name or number works too.
+- `tap "Theme~right"` taps the right end of a wide row, where its switch or menu often is.
 - When two things share a name, `tap "System#2"` means the second one from the top.
 - `scroll down`, `scroll up`, `swipe left`, `swipe right`, `back`, `enter`, and `look` for the screen again.
 - `restart` clears the app's data, opens it and starts the path again. Use it after a wrong turn, because wrong turns are repeated too.

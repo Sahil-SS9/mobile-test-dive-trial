@@ -36,7 +36,7 @@
       {
         "goal": "Create a basic note with the front \"apple\" and the back \"manzana\", save it, and open the card browser so that the card is listed.",
         "done": { "shows": ["1 card shown"], "once": ["apple"] },
-        "path": [["tap", "Get started"], ["tap", "Add"], ["tap", "Add"], ["type", "apple", "field#1"], ["type", "manzana", "field#2"], ["tap", "Save"], ["back"], ["tap", "Open drawer"], ["tap", "Card browser"]]
+        "path": [["tap", "Get started"], ["tap", "Add"], ["tap", "Add"], ["type", "apple", "field#1"], ["type", "manzana", "field#2"], ["tap", "Save"], ["tap", "Navigate up"], ["tap", "Open drawer"], ["tap", "Card browser"]]
       },
       {
         "goal": "Switch the app's theme to Night in its settings.",
@@ -56,7 +56,7 @@
       {
         "goal": "Create a basic note with the front \"apple\" and the back \"manzana\", then search the card browser for \"apple\" so that the card is found.",
         "done": { "typed": ["apple"], "once": ["apple"], "shows": ["Card Type"] },
-        "path": [["tap", "Get started"], ["tap", "Add"], ["tap", "Add"], ["type", "apple", "field#1"], ["type", "manzana", "field#2"], ["tap", "Save"], ["back"], ["tap", "Open drawer"], ["tap", "Card browser"], ["tap", "Search"], ["type", "apple", "field#1"], ["enter"]]
+        "path": [["tap", "Get started"], ["tap", "Add"], ["tap", "Add"], ["type", "apple", "field#1"], ["type", "manzana", "field#2"], ["tap", "Save"], ["tap", "Navigate up"], ["tap", "Open drawer"], ["tap", "Card browser"], ["tap", "Search"], ["type", "apple", "field#1"], ["enter"]]
       }
     ]
   },
@@ -111,7 +111,7 @@
       {
         "goal": "Change the app's theme to Dark in its settings.",
         "done": { "shows": ["Theme Dark"] },
-        "path": [["tap", "Cancel"], ["tap", "Skip"], ["tap", "Done"], ["tap", "Settings"], ["tap", "Theme"], ["tap", "Dark"]]
+        "path": [["tap", "Cancel"], ["tap", "Skip"], ["tap", "Done"], ["tap", "Settings"], ["tap", "Theme~right"], ["tap", "Dark"]]
       },
       {
         "goal": "Open the About window at the bottom of the settings.",
