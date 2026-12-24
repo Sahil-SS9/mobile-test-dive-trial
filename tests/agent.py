@@ -90,7 +90,7 @@ def main():
     numbered = "\n".join(f"{i}. {g}" for i, g in enumerate(goals, 1))
     system = open(a.brief).read() + "\n\n# The goals\n\n" + numbered
     messages = [{"role": "system", "content": system}, {"role": "user", "content": "Begin."}]
-    turns = calls = prompt_tokens = completion_tokens = 0
+    turns = calls = prompt_tokens = completion_tokens = nudges = 0
     final = ""
     log = open(a.out + ".messages.jsonl", "w") if a.out else None
     while turns < a.max_turns and prompt_tokens < a.max_tokens:
@@ -104,6 +104,19 @@ def main():
         if not msg.get("tool_calls"):
             final = (msg.get("content") or "").strip()
             if log: log.write(json.dumps({"turn": turns, "final": final}) + "\n")
+            # Some models stop after one path. Ask them to carry on until every goal has its path saved.
+            saved = set()
+            base = os.environ.get("PATHS")
+            if base and os.path.isdir(base):
+                saved = {i for i in range(1, len(goals) + 1) if os.path.exists(os.path.join(base, f"{i}.ends"))}
+            missing = [i for i in range(1, len(goals) + 1) if i not in saved]
+            if missing and turns < a.max_turns - 2 and nudges < 8:
+                nudges += 1
+                messages.append({"role": "user", "content": "Paths saved so far: " + (", ".join(map(str, sorted(saved))) or "none") +
+                                 ". Not saved yet: " + ", ".join(map(str, missing)) +
+                                 ". Use the phone tool to do those goals and end each with `phone end <number> \"words\"`. Do not stop until all are saved."})
+                if log: log.write(json.dumps({"turn": turns, "nudge": missing}) + "\n")
+                continue
             break
         for tc in msg["tool_calls"]:
             calls += 1
