@@ -15,16 +15,24 @@ keep snapshot snapshot --json
 keep tap tap "Send · Tab 2 of 3" --json
 keep tap-nothing tap "No such thing" --json
 keep tap-twice tap "Send · Tab 2 of 3" --json
-keep env-set env set font=1.3 locale=en-US --save env.saved --json
-keep env-show env --json
+keep env-language env set font=1.3 locale=de-DE --save language.saved --json
+keep env-after-language env --json
+keep env-set env set font=1.3 theme=dark --save env.saved --json
 cat env.saved >> env-set.txt 2> /dev/null
+keep env-show env --json
 keep env-restore env restore --json
+keep env-after-restore env --json
 keep logs logs "$APP" --json
 keep screenshot screenshot shot.png --json
 keep record-start record start --ripples -o film.mp4 --json
 keep swipe swipe left --json
 keep record-stop record stop --json
 keep bug bug -o bug.html --json
+keep bug-film bug -o second.html --video last.mp4 --json
+ls -l last.mp4 >> bug-film.txt 2>&1
+keep expect expect alerts:allow --json
+keep hide-keyboard press hide-keyboard --json
+keep release release --json
 keep apps apps --json
 keep crash shell "am crash $APP" --json
 sleep 2
@@ -33,4 +41,4 @@ keep tap-after-crash tap "Send" --json
 keep help-replay replay --help
 keep help-env env --help
 keep help-logs logs --help
-rm -f film.mp4 bug.html shot.png
+rm -f film.mp4 last.mp4 bug.html second.html shot.png
