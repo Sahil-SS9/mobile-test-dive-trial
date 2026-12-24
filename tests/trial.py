@@ -1,0 +1,482 @@
+"""Moves one phone, keeps the steps as a path, and replays that path.
+
+Both controllers sit behind the same commands and the same rules, so a difference in the results is a difference
+between the controllers. Reads PLATFORM, CONTROLLER, APP, PHONE and PATHS from the environment.
+"""
+import collections, glob, json, os, re, shlex, shutil, struct, subprocess, time
+
+PLATFORM, CONTROLLER = os.environ["PLATFORM"], os.environ["CONTROLLER"]
+APP, PHONE, PATHS = os.environ["APP"], os.environ["PHONE"], os.environ["PATHS"]
+SHARED = "/storage/emulated/0"  # where an Android app can save files that clearing the app doesn't remove
+SEEN = "/data/local/tmp/mobile-test-dive"
+
+
+class Stopped(Exception):
+    """A step didn't work. The message says why."""
+
+
+def run(args, limit=120, check=True):
+    """Runs a program without a shell, so words from an app can't become a command. It never sees a key of ours."""
+    env = {k: v for k, v in os.environ.items() if not re.search(r"KEY|TOKEN|SECRET", k)}
+    try:
+        done = subprocess.run(args, capture_output=True, text=True, errors="replace", timeout=limit, env=env)
+    except subprocess.TimeoutExpired:
+        raise Stopped(f"{' '.join(args[:2])} didn't answer in {limit} seconds")
+    if check and done.returncode:
+        raise Stopped(why(done) or f"{' '.join(args[:2])} stopped with {done.returncode}")
+    return done
+
+
+def why(done):
+    """The line that says what went wrong."""
+    lines = [l.strip() for l in (done.stderr + "\n" + done.stdout).splitlines() if l.strip()]
+    told = [l for l in lines if re.search(r"error|refused|failed|crashed|not responding|diverg", l, re.I)]
+    return (told or lines or [""])[0][:300]
+
+
+def plain(text):
+    """One line, with single spaces. The controllers put a line break or a dot between the parts of a label."""
+    return re.sub(r"\s+", " ", re.sub(r"\s*[\n·]\s*", " ", text or "")).strip()
+
+
+def says(text, words):
+    """Whole words only: "5 tasks" isn't in "15 tasks"."""
+    return re.search(rf"(?<![A-Za-z0-9]){re.escape(words)}(?![A-Za-z0-9])", text) is not None
+
+
+class Item:
+    def __init__(self, ref, role, label, value="", field=False, state=""):
+        self.ref, self.role, self.label, self.field, self.state = ref, role or "item", plain(label), field, state
+        value = plain(value)
+        self.text = self.label if value in ("", self.label) else f"{self.label} {value}".strip()
+
+    def line(self):
+        return " ".join(p for p in (f"@{self.ref}", self.role, json.dumps(self.text, ensure_ascii=False), self.state) if p)
+
+
+class Screen:
+    """`items` can be used by number. `words` is everything that can be read, which may be more."""
+
+    def __init__(self, app, items, words=None):
+        self.app, self.items, self.words = app, items, items if words is None else words
+
+    def text(self):
+        numbered = {i.text for i in self.items}
+        rest = [f"- {json.dumps(i.text, ensure_ascii=False)}" for i in self.words if i.text and i.text not in numbered]
+        return "\n".join([f"app {self.app}"] + [i.line() for i in self.items] + rest)
+
+
+TAPPABLE = re.compile(r"button|switch|check|radio|tab|menu|link|cell|field|textbox|edit|row|option", re.I)
+
+
+def find(screen, name):
+    """The one item a person would mean. "System#2" is the second one called System, "field#1" the first text field and
+    "unnamed button#1" the first button without a name."""
+    if name.startswith("@"):
+        found = [i for i in screen.items if i.ref == name[1:]]
+        if not found:
+            raise Stopped(f"{name} isn't on the screen now")
+        return found[0]
+    m = re.fullmatch(r"(.+?)#(\d+)", name)
+    want, nth = (m[1], int(m[2])) if m else (name, 0)
+    if want == "field":
+        found = [i for i in screen.items if i.field]
+    elif want.startswith("unnamed "):
+        found = [i for i in screen.items if not i.text and want[8:] in i.role]
+    else:
+        same = plain(want)
+        for test in (lambda i: i.label == same, lambda i: i.label.startswith(same + " "), lambda i: says(i.text, same)):
+            found = [i for i in screen.items if test(i)]
+            found = [i for i in found if TAPPABLE.search(i.role)] or found
+            if found:
+                break
+    if len(found) < max(nth, 1):
+        raise Stopped(f'nothing on the screen is called "{name}"')
+    if not nth and len(found) > 1:
+        raise Stopped(f'{len(found)} things are called "{want}". Say "{want}#1" for the first one')
+    return found[max(nth, 1) - 1]
+
+
+def missing(done, screen):
+    """Why this screen isn't the end of the path, or nothing when it is. The end is fixed before anyone records."""
+    told = [f'"{w}" isn\'t there' for w in done.get("shows", []) if not any(says(i.text, w) for i in screen.words)]
+    told += [f'"{w}" is still there' for w in done.get("hides", []) if any(says(i.text, w) for i in screen.words)]
+    told += [f'no text field says "{w}"' for w in done.get("typed", []) if not any(i.field and says(i.text, w) for i in screen.words)]
+    for w in done.get("once", []):
+        n = len({(i.ref, i.text) for i in screen.items if not i.field and says(i.text, w)})
+        if n != 1:
+            told.append(f'"{w}" is there {n} times, not once')
+    if screen.app and screen.app != APP:
+        told.append(f"{screen.app} is in front")
+    return "; ".join(told)
+
+
+class PhoneDriver:
+    def __init__(self):
+        os.environ["PHONEDRIVER_DEVICE"] = ("android:" if PLATFORM == "android" else "sim:") + PHONE
+
+    def call(self, *args, limit=120, check=True):
+        return run(["phonedriver", *args], limit, check)
+
+    def install(self, file):
+        self.call("apps", "install", file, limit=600)
+
+    def shell(self, command):
+        return self.call("shell", command, check=False).stdout
+
+    def clear(self):
+        self.call("apps", "clear", APP)
+        self.call("expect", "alerts:allow")
+        if PLATFORM == "ios":
+            self.call("shell", "simctl keychain reset")
+
+    def open(self, n):
+        self.call("launch", APP, "--restart")
+
+    def screen(self):
+        for _ in range(5):
+            answer = json.loads(self.call("snapshot", "--json").stdout)
+            head = answer["header"]
+            if not any(head.get(k) for k in ("cut", "too_large", "unread")):
+                break
+            time.sleep(1)
+        else:
+            raise Stopped("the whole screen couldn't be read")
+        items = []
+        for e in answer["elements"]:
+            role = str(e.get("role") or "")
+            state = e.get("state")
+            state = " ".join(state) if isinstance(state, list) else state if isinstance(state, str) else ""
+            items.append(Item(str(e["ref"]).lstrip("@"), role, e.get("label"), e.get("value"), bool(re.search(r"field|textbox", role)), state))
+        return Screen((head.get("app") or {}).get("id") or "", items)
+
+    def tap(self, item):
+        answer = self.call("tap", f"@{item.ref}", "--json").stdout
+        reason = (json.loads(answer).get("nochange") or {}).get("reason")
+        if reason in ("covered", "no_tap", "not_responding", "behind"):
+            raise Stopped(f"the tap didn't land: {reason}")
+
+    def type(self, text, item): self.call("type", text, "--into", f"@{item.ref}")
+    def scroll(self, way): self.call("scroll", way)
+    def swipe(self, way): self.call("swipe", way)
+    def back(self): self.call("press", "back")
+    def enter(self): self.call("press", "enter")
+
+    def save(self, n):
+        self.call("bug", "-o", f"{PATHS}/{n}.html")
+        steps = [json.loads(l) for l in open(f"{PATHS}/{n}.steps") if l.strip()]
+        kind = lambda s: ((s.get("params") or {}).get("action") or {}).get("kind")
+        opened = [i for i, s in enumerate(steps) if kind(s) == "launch"]
+        if not opened:
+            raise Stopped("the path has no beginning")
+        path = []
+        for step in steps[opened[-1]:]:
+            if step["method"] != "act":
+                continue
+            # A replay looks for its next target once, straight after the last step. The person or agent who recorded it
+            # had waited for the screen, so the replay has to wait too.
+            if path:
+                action = step["params"]["action"]
+                target = action.get("target") or action.get("into") or {}
+                named = target.get("text") or target.get("id")
+                path.append({"method": "wait", "params": {"condition": {"appears": target} if named else {"settled": True}, "timeout_ms": 10000}})
+            path.append(step)
+        shutil.move(f"{PATHS}/{n}.steps", f"{PATHS}/{n}.recorded")
+        with open(f"{PATHS}/{n}.path", "w") as f:
+            f.writelines(json.dumps(s) + "\n" for s in path)
+
+    def replay(self, n):
+        done = self.call("replay", f"{PATHS}/{n}.path", "--any-build", "--expect", "alerts:allow", limit=600, check=False)
+        crashed = re.search(r"(crashed|not responding): .*", done.stdout)
+        return done, crashed[0][:200] if crashed else why(done) if done.returncode else ""
+
+    def film(self, to): self.call("record", "start", "--ripples", "-o", to)
+    def stop_film(self): self.call("record", "stop", limit=240)
+    def picture(self, to): self.call("screenshot", to)
+
+
+class AgentDevice:
+    def __init__(self):
+        # One background service for everything. Without this, `replay` starts another, which keeps hold of the phone.
+        os.environ["AGENT_DEVICE_STATE_DIR"] = os.path.expanduser("~/.agent-device")
+        os.environ["AGENT_DEVICE_NO_UPDATE_NOTIFIER"] = "1"
+        self.on = ["--platform", "android", "--serial", PHONE] if PLATFORM == "android" else ["--platform", "ios", "--udid", PHONE]
+
+    def call(self, *args, limit=120, check=True, session=True):
+        return run(["agent-device", *args, *(["--session", "trial"] if session else self.on)], limit, check)
+
+    def install(self, file):
+        self.call("install", APP, file, limit=600, session=False)
+        if PLATFORM == "ios":
+            self.call("prepare", "ios-runner", "--timeout", "600000", limit=700, session=False)
+
+    def shell(self, command):
+        adb = shutil.which("adb") or f"{os.environ.get('ANDROID_HOME', '')}/platform-tools/adb"
+        return run([adb, "-s", PHONE, "shell", command], check=False).stdout
+
+    def clear(self):
+        self.call("close", check=False)
+        self.call("settings", "clear-app-state", APP, session=False)
+        if PLATFORM == "ios":
+            self.call("settings", "reset-keychain", "clear", session=False)
+
+    def open(self, n):
+        run(["agent-device", "open", APP, "--relaunch", f"--save-script={PATHS}/{n}.ad", "--force", *self.on, "--session", "trial"], 240)
+
+    def nodes(self, *flags):
+        # Without --force-full, a screen that hasn't changed comes back as a sentence with no items in it.
+        answer = json.loads(self.call("snapshot", *flags, "--force-full", "--json").stdout)
+        data = answer.get("data", answer)
+        mine = [n for n in data["nodes"] if not n.get("systemBar") and not n.get("inputMethodWindow") and n.get("bundleId") != "com.android.systemui"]
+        return data.get("appBundleId") or "", mine
+
+    def screen(self):
+        def item(n):
+            role = str(n.get("kind") or n.get("role") or n.get("type") or "")
+            state = [w for w, on in (("on", n.get("checked") is True), ("off", n.get("checked") is False), ("selected", n.get("selected")), ("disabled", n.get("enabled") is False)) if on]
+            return Item(str(n.get("ref") or ""), role, n.get("label") or n.get("text"), n.get("value"), bool(n.get("editable")) or "field" in role, " ".join(state))
+        app, every = self.nodes()
+        # The numbers have to come from the interactive reading, taken last. A replay reads the screen that way, and
+        # refuses a step whose surroundings were recorded from the full one.
+        front, touch = self.nodes("-i")
+        return Screen(front or app, [item(n) for n in touch if n.get("ref") and not n.get("inheritsLabel")], [item(n) for n in every])
+
+    def act(self, *args):
+        try:
+            self.call(*args)
+        except Stopped as e:
+            # The step happened, and agent-device left it out of the recording. A path without it can't be replayed.
+            if "left " in str(e) and "foregrounded" in str(e):
+                raise Lost(f"agent-device doesn't save a step that opens another app: {e}")
+            raise
+
+    def tap(self, item): self.act("press", f"@{item.ref}", "--settle")
+    def type(self, text, item): self.act("fill", f"@{item.ref}", text, "--settle")
+    def scroll(self, way): self.act("scroll", way, "--settle")
+    def back(self): self.act("back", "--settle")
+    def enter(self): self.act("keyboard", "enter")
+
+    def swipe(self, way):
+        rect = next(n["rect"] for n in self.nodes()[1] if n.get("rect"))
+        y, left, right = rect["y"] + rect["height"] / 2, rect["x"] + rect["width"] * 0.15, rect["x"] + rect["width"] * 0.85
+        ends = (right, left) if way == "left" else (left, right)
+        self.act("swipe", str(round(ends[0])), str(round(y)), str(round(ends[1])), str(round(y)), "--settle")
+
+    def save(self, n):
+        self.call("close")
+        if not os.path.exists(f"{PATHS}/{n}.ad"):
+            raise Stopped("agent-device saved no path")
+        path, notes = [], []
+        for line in open(f"{PATHS}/{n}.ad").read().splitlines():
+            if line.startswith("#"):
+                notes.append(line)  # what it knows about the next step's target has to stay next to that step
+                continue
+            # Its manual says a step looks for its target once, and to wait for the target first.
+            target = re.match(r'(?:press|fill|longpress|click) ("(?:[^"\\]|\\.)*")', line)
+            if target:
+                path.append(f"wait {target[1]} 10000")
+            elif re.match(r"scroll|swipe|back|keyboard", line):
+                path.append("wait stable")
+            path += notes + [line]
+            notes = []
+        os.rename(f"{PATHS}/{n}.ad", f"{PATHS}/{n}.recorded")
+        with open(f"{PATHS}/{n}.path.ad", "w") as f:
+            f.write("\n".join(path) + "\n")
+
+    def replay(self, n):
+        # The recording ends by closing the app. The end of the path has to stay on the screen.
+        done = run(["agent-device", "replay", f"{PATHS}/{n}.path.ad", "--keep-session", "--timeout", "300000", *self.on, "--session", "trial"], 400, False)
+        return done, why(done) if done.returncode else ""
+
+    def film(self, to): run(["agent-device", "record", "start", to, "--scope", "device", *self.on, "--session", "trial"], 120)
+    def stop_film(self): self.call("record", "stop", limit=240)
+    def picture(self, to): self.call("screenshot", to)
+
+
+class Lost(Stopped):
+    """This path can't be saved, however often it's tried."""
+
+
+phone = PhoneDriver() if CONTROLLER == "phonedriver" else AgentDevice()
+
+
+def install(file):
+    phone.install(file)
+    if PLATFORM == "android":  # what was in shared storage before the app first ran
+        phone.shell(f"mkdir -p {SEEN}; cd {SHARED} && find . -mindepth 1 -maxdepth 2 ! -path './Android*' | sort > {SEEN}/before")
+
+
+def fresh():
+    """The app as it was when it was installed. Clearing its data isn't enough: AnkiDroid keeps its cards in shared
+    storage, so they came back after every clear. This emulator is only used for this app, so what's new there is its."""
+    phone.clear()
+    if PLATFORM == "ios":
+        run(["xcrun", "simctl", "privacy", PHONE, "reset", "all"], check=False)
+        return
+    left = phone.shell(
+        f"cd {SHARED} && find . -mindepth 1 -maxdepth 2 ! -path './Android*' | sort > {SEEN}/now; "
+        f"comm -13 {SEEN}/before {SEEN}/now | while read -r f; do rm -rf \"$f\"; done; "
+        f"find . -mindepth 1 -maxdepth 2 ! -path './Android*' | sort > {SEEN}/now; comm -13 {SEEN}/before {SEEN}/now | wc -l")
+    if not re.search(r"(?m)^\s*0\s*$", left):
+        raise Stopped(f"files the app left outside its own folder couldn't be removed: {plain(left)[:120]}")
+    # Granted beforehand for both, because asking for it leads out of the app and into Android's own settings.
+    phone.shell(f"dumpsys package {shlex.quote(APP)} | grep -q android.permission.MANAGE_EXTERNAL_STORAGE && appops set {shlex.quote(APP)} MANAGE_EXTERNAL_STORAGE allow")
+
+
+def settled(limit=20):
+    """The screen once it has stopped changing."""
+    last, end = None, time.time() + limit
+    while True:
+        try:
+            now = phone.screen()
+        except (Stopped, ValueError, KeyError) as e:
+            if time.time() > end:
+                raise Stopped(f"the screen couldn't be read: {e}")
+            now = None
+        if now and now.items and last and [i.text for i in now.words] == [i.text for i in last.words]:
+            return now
+        if time.time() > end:
+            return now or last or Screen("", [])
+        last = now
+        time.sleep(0.7)
+
+
+def arrived(done, limit=12):
+    """Why the path isn't at its end, or nothing. The end has to stay: a message that fades is no proof."""
+    end = time.time() + limit
+    while True:
+        told = missing(done, settled(6))
+        if not told:
+            time.sleep(4)
+            told = missing(done, settled(6))
+            return f"it was there for a moment and went: {told}" if told else ""
+        if time.time() > end:
+            return told
+
+
+def words(screen): return [i.text for i in screen.words if i.text]
+
+
+def begin(n):
+    """Clears the app, opens it and starts keeping its steps."""
+    for old in glob.glob(f"{PATHS}/{n}.*"):
+        os.remove(old)
+    fresh()
+    phone.open(n)
+    screen = settled()
+    keep(n, "first", screen)
+    return screen
+
+
+def keep(n, name, screen):
+    """The words and the picture of one moment. A picture shows what a screen reader can't."""
+    json.dump({"app": screen.app, "words": words(screen)}, open(f"{PATHS}/{n}.{name}.json", "w"), ensure_ascii=False, indent=1)
+    open(f"{PATHS}/{n}.{name}.txt", "w").write(screen.text() + "\n")
+    try:
+        phone.picture(f"{PATHS}/{n}.{name}.png")
+    except Stopped:
+        pass
+
+
+def do(action, *args):
+    """One thing a person could do by hand. Waits up to ten seconds for whatever it names."""
+    if action in ("tap", "type"):
+        end = time.time() + 10
+        while True:
+            try:
+                item = find(phone.screen(), args[-1])
+                break
+            except Stopped:
+                if time.time() > end:
+                    raise
+                time.sleep(0.7)
+        phone.tap(item) if action == "tap" else phone.type(args[0], item)
+    elif action in ("scroll", "swipe"):
+        getattr(phone, action)(args[0])
+    elif action in ("back", "enter"):
+        getattr(phone, action)()
+    else:
+        raise Stopped(f"there is no action called {action}")
+
+
+def end(n, done):
+    """Saves the path, if it's really at its end."""
+    told = arrived(done)
+    if told:
+        raise Stopped(f"this isn't the end of the path yet: {told}")
+    keep(n, "last", settled())
+    phone.save(n)
+    open(f"{PATHS}/{n}.saved", "w").write("yes")
+
+
+def replay(n, done, turn):
+    """One replay from a fresh start, with a film and a picture. Returns whether it finished, why not, and what was
+    different from the screen it was recorded on."""
+    name = f"{PATHS}/{n}.replay-{turn}"
+    try:
+        fresh()
+        phone.film(f"{name}.mp4")
+    except Stopped as e:
+        return "lost", f"it couldn't start: {e}", ""
+    answer, told = "", ""
+    try:
+        result, told = phone.replay(n)
+        answer = result.stdout + result.stderr
+        told = told or arrived(done)
+        screen = settled()
+        keep(n, f"replay-{turn}", screen)
+    except Stopped as e:
+        told, screen = told or str(e), Screen("", [])
+    finally:
+        try:
+            phone.stop_film()
+        except Stopped as e:
+            told = told or f"the film wasn't finished: {e}"
+    open(f"{name}.answer.txt", "w").write(answer)
+    if not told and not (is_picture(f"{name}.png") and film_length(f"{name}.mp4") > 0):
+        told = "its picture or its film can't be opened"
+    return ("lost" if told else "finished"), told, changed(n, screen)
+
+
+def changed(n, screen):
+    """What is on the replayed screen and wasn't on the recorded one, and the other way round. Numbers are ignored."""
+    try:
+        then = json.load(open(f"{PATHS}/{n}.last.json"))["words"]
+    except OSError:
+        return ""
+    count = lambda lines: collections.Counter(re.sub(r"\d+", "0", l) for l in lines)
+    a, b = count(then), count(words(screen))
+    return "; ".join([f"+{l[:40]}" for l in (b - a)][:3] + [f"-{l[:40]}" for l in (a - b)][:3])
+
+
+def is_picture(path):
+    try:
+        b = open(path, "rb").read()
+    except OSError:
+        return False
+    return b.startswith(b"\x89PNG\r\n\x1a\n") and b.endswith(b"IEND\xaeB`\x82")
+
+
+def film_length(path):
+    """Seconds, or 0 for a film that was cut short. A recorder that was killed never writes the `moov` part, and a copy that
+    stopped halfway ends in the middle of one."""
+    def part(b, name):
+        at, found = 0, None
+        while at < len(b):
+            size = struct.unpack(">I", b[at:at + 4])[0]
+            head = 8
+            if size == 1:
+                size, head = struct.unpack(">Q", b[at + 8:at + 16])[0], 16
+            size = size or len(b) - at
+            if size < 8 or at + size > len(b):
+                return None
+            if b[at + 4:at + 8] == name:
+                found = b[at + head:at + size]
+            at += size
+        return found
+    try:
+        head = part(part(open(path, "rb").read(), b"moov") or b"", b"mvhd")
+        scale, length = struct.unpack(">II", head[12:20]) if head[0] == 0 else struct.unpack(">IQ", head[20:32])
+        return length / scale
+    except (OSError, TypeError, struct.error, ZeroDivisionError, IndexError):
+        return 0
