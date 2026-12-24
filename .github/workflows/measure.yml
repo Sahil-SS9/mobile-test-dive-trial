@@ -15,7 +15,10 @@ on:
         default: '["phonedriver", "agent-device"]'
       max_turns:
         description: The most model turns one agent may take
-        default: "180"
+        default: "300"
+      ios_runner:
+        description: The Mac pool for iPhone jobs (macos-latest, macos-15, macos-15-intel)
+        default: "macos-latest"
 permissions:
   contents: read
 jobs:
@@ -26,7 +29,7 @@ jobs:
       matrix:
         app: ${{ fromJSON(inputs.apps) }}
         controller: ${{ fromJSON(inputs.controllers) }}
-    runs-on: ${{ inputs.platform == 'ios' && 'macos-latest' || 'ubuntu-latest' }}
+    runs-on: ${{ inputs.platform == 'ios' && inputs.ios_runner || 'ubuntu-latest' }}
     timeout-minutes: 180
     env:
       AGENT_DEVICE_VERSION: 0.22.10
