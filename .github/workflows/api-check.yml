@@ -1,0 +1,33 @@
+name: API key check
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - name: Length and status only
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          OLLAMA_API_KEY: ${{ secrets.OLLAMA_API_KEY }}
+        run: |
+          python3 - <<'PY'
+          import json, os, urllib.request, urllib.error
+          for name in ("GEMINI_API_KEY", "OLLAMA_API_KEY"):
+              k = os.environ.get(name, "")
+              print(name, "len", len(k), "head", k[:3] if len(k) < 8 else "hidden", "space", " " in k, "newline", "\n" in k or "\r" in k)
+          for name in ("GEMINI_API_KEY", "OLLAMA_API_KEY"):
+              k = os.environ.get(name, "")
+              for model in ("gemini-2.5-flash",):
+                  req = urllib.request.Request(
+                      "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
+                      data=json.dumps({"model": model, "messages": [{"role": "user", "content": "hi"}], "max_tokens": 5}).encode(),
+                      headers={"Authorization": "Bearer " + k, "Content-Type": "application/json"})
+                  try:
+                      r = urllib.request.urlopen(req, timeout=60)
+                      print(name, model, "status", r.status)
+                  except urllib.error.HTTPError as x:
+                      print(name, model, "status", x.code, "message:", json.loads(x.read())[0].get("error", {}).get("message", "")[:80])
+          PY
