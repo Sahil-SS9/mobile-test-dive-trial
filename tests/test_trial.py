@@ -240,6 +240,11 @@ for item in (trial.Item("e1", "text_field", "", field=True, state="ENABLED | FOC
 """)
         self.assertEqual(out.splitlines(), ["('type', 'oat')", "('type', 'oat', '--into', '@e2')", "('type', 'oat', '--into', '@e3')"])
 
+    def test_a_swipe_turns_a_page(self):
+        """phonedriver's plain swipe drags half a screen and stops, so a page falls back."""
+        out = self.python("trial.phone.call = lambda *a, **k: print(a)\ntrial.do('swipe', 'left')")
+        self.assertEqual(out.strip(), "('swipe', 'left', '--fast', '--distance', '0.8')")
+
     def test_things_that_share_a_name_are_kept_by_their_place(self):
         out = self.python("""
 I = trial.Item

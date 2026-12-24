@@ -127,7 +127,8 @@ class PhoneDriver:
         return run(["phonedriver", *args], limit, check)
 
     def install(self, file):
-        self.call("apps", "install", file, limit=600)
+        if PLATFORM == "android":
+            self.call("apps", "install", file, limit=600)
 
     def shell(self, command):
         return self.call("shell", command, check=False).stdout
@@ -175,7 +176,7 @@ class PhoneDriver:
         self.call("type", text, *([] if here else ["--into", f"@{item.ref}"]))
 
     def scroll(self, way): self.call("scroll", way)
-    def swipe(self, way): self.call("swipe", way)
+    def swipe(self, way): self.call("swipe", way, "--fast", "--distance", "0.8")  # a flick. A plain swipe drags half a screen and stops
     def back(self): self.call("press", "back")
     def enter(self): self.call("press", "enter")
 
@@ -223,8 +224,9 @@ class AgentDevice:
         return run(["agent-device", *args, *(["--session", "trial"] if session else self.on)], limit, check)
 
     def install(self, file):
-        self.call("install", APP, file, limit=600, session=False)
-        if PLATFORM == "ios":
+        if PLATFORM == "android":
+            self.call("install", APP, file, limit=600, session=False)
+        else:
             self.call("prepare", "ios-runner", "--timeout", "600000", limit=700, session=False)
 
     def shell(self, command):
@@ -326,6 +328,15 @@ phone = PhoneDriver() if CONTROLLER == "phonedriver" else AgentDevice()
 
 
 def install(file):
+    if PLATFORM == "ios":  # agent-device gives up after two minutes, and the first install on a slow Mac takes longer
+        for turn in range(3):
+            try:
+                run(["xcrun", "simctl", "install", PHONE, file], 900)
+                break
+            except Stopped:
+                if turn == 2:
+                    raise
+                time.sleep(20)
     phone.install(file)
     if PLATFORM == "android":  # what was in shared storage before the app first ran
         phone.shell(f"mkdir -p {SEEN}; cd {SHARED} && find . -mindepth 1 -maxdepth 2 ! -path './Android*' | sort > {SEEN}/before")
