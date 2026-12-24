@@ -3,7 +3,7 @@
 # Usage: facts.sh <folder>. It runs last, because it moves the phone.
 set -uo pipefail
 mkdir -p "$1"; cd "$1"
-keep() { local name=$1; shift; { echo "\$ phonedriver $*"; timeout 90 phonedriver "$@"; echo "[exit $?]"; } > "$name.txt" 2>&1; }
+keep() { local name=$1; shift; { echo "\$ phonedriver $*"; perl -e 'alarm shift; exec @ARGV' 90 phonedriver "$@"; echo "[exit $?]"; } > "$name.txt" 2>&1; }
 [ "$PLATFORM" = android ] && export PHONEDRIVER_DEVICE="android:$PHONE" || export PHONEDRIVER_DEVICE="sim:$PHONE"
 keep devices devices --json
 keep shell-ok shell "echo one; echo two" --json

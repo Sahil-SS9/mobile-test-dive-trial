@@ -1,5 +1,5 @@
 """Checks the recorder without a phone. Each test is something that went wrong on a real one."""
-import http.server, json, os, stat, subprocess, sys, tempfile, threading, unittest
+import http.server, json, os, shutil, stat, subprocess, sys, tempfile, threading, unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -263,7 +263,8 @@ trial.end(1, {})
         """The first replay counts. How often it took to record the path is told, and says nothing about the path."""
         d = self.dir.name
         with open(f"{d}/goals.json", "w") as f:
-            json.dump({"notes": {"allow": ["android.permission.POST_NOTIFICATIONS"], "goals": [{"goal": "dark", "done": {"shows": ["Dark", "General"]}, "path": [["tap", "Cancel"], ["tap", "Settings"], ["tap", "System#1"], ["tap", "Dark"]]}]}}, f)
+            json.dump({"notes": {"allow": ["android.permission.POST_NOTIFICATIONS"], "goals": [{"goal": "dark", "done": {"shows": ["Dark", "General"]}, "path": [["tap", "Cancel"], ["tap", "Settings"], ["tap", "System#1"], ["tap", "Dark"]],
+                "path_ios": [["tap", "only on an iPhone"]]}]}}, f)
         open(f"{d}/slow-once", "w").close()  # the first launch doesn't answer
         out = subprocess.run([sys.executable, f"{HERE}/measure.py", "fixed", "notes", "app.apk"], env={**self.env, "GOALS": f"{d}/goals.json"}, capture_output=True, text=True, timeout=170).stdout
         self.assertIn("recorded 1 at try 2", out)
@@ -327,6 +328,25 @@ trial.phone.open(1); print("--"); trial.allowed = ["android.permission.POST_NOTI
         self.assertEqual(self.python(code, CONTROLLER="agent-device", PLATFORM="ios").splitlines(), ["--", "tap Allow"])
         self.assertEqual(self.python(code, CONTROLLER="agent-device").splitlines(), ["--"], "on Android it was given beforehand")
 
+    def test_an_iphone_follows_its_own_path_where_the_app_differs(self):
+        """LocalSend's colour button says "System" on Android and "LocalSend" on an iPhone."""
+        code = "import sys; sys.argv = ['measure.py', 'fixed', 'x', 'y']\nimport ast, os\ns = open(os.environ['PYTHONPATH'] + '/measure.py').read()\n" \
+               "f = next(n for n in ast.parse(s).body if getattr(n, 'name', '') == 'path_of'); exec(compile(ast.Module([f], []), 'm', 'exec'))\n" \
+               "print(path_of({'path': [1], 'path_ios': [2]}), path_of({'path': [1]}))"
+        self.assertEqual(self.python(code).strip(), "[1] [1]")
+        self.assertEqual(self.python(code, PLATFORM="ios").strip(), "[2] [1]")
+
+    def test_the_facts_script_runs_on_a_mac(self):
+        """macOS has no `timeout`, so the first iPhone round kept 33 times "command not found" instead of an answer."""
+        d = self.dir.name
+        for tool in ("bash", "perl", "mkdir", "cat", "ls", "rm", "sleep", "env", "python3"):  # a computer without `timeout`
+            os.symlink(shutil.which(tool), f"{d}/bin/{tool}")
+        done = subprocess.run([f"{d}/bin/bash", f"{HERE}/facts.sh", f"{d}/facts"], env={**self.env, "PATH": f"{d}/bin", "PLATFORM": "ios"}, capture_output=True, text=True, timeout=170)
+        with open(f"{d}/facts/snapshot.txt") as f:
+            answer = f.read()
+        self.assertNotIn("not found", answer + done.stderr)
+        self.assertIn('"header"', answer)
+
     def test_a_swipe_turns_a_page(self):
         """phonedriver's plain swipe drags half a screen and stops, so a page falls back."""
         out = self.python("trial.phone.call = lambda *a, **k: print(a)\ntrial.do('swipe', 'left')")
@@ -367,6 +387,7 @@ for film in (whole + pictures, whole[:-3], whole[:12], b"", whole + pictures[:60
             for goal in goals[name]["goals"]:
                 self.assertTrue(goal["done"].get("shows") or goal["done"].get("once"), "an end that an empty screen would pass")
                 self.assertTrue(goal["path"] and goal["goal"])
+                self.assertNotEqual(goal.get("path_ios"), goal["path"], "an iPhone's own path is only for where the app itself differs")
 
 
 if __name__ == "__main__":

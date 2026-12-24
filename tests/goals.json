@@ -11,7 +11,8 @@
       {
         "goal": "Open the list in the settings where the app's colour is chosen.",
         "done": { "shows": ["OLED", "Yaru"] },
-        "path": [["tap", "Settings"], ["tap", "System#2"]]
+        "path": [["tap", "Settings"], ["tap", "System#2"]],
+        "path_ios": [["tap", "Settings"], ["tap", "LocalSend"]]
       },
       {
         "goal": "On the Send page, choose to send text, write \"Buy oat milk\" and confirm it, so that it's listed as chosen.",

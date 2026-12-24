@@ -36,12 +36,17 @@ def today():
     return time.strftime("%A, %B ") + str(int(time.strftime("%d"))) + time.strftime(", %Y")
 
 
+def path_of(goal):
+    """The written path. An iPhone has its own only where the app itself differs there."""
+    return goal.get("path_ios", goal["path"]) if trial.PLATFORM == "ios" else goal["path"]
+
+
 def follow(n, goal):
     """Records the fixed path. When a step fails, the screen it failed on is kept."""
     at = "opening the app"
     try:
         trial.begin(n)
-        for k, step in enumerate(goal["path"], 1):
+        for k, step in enumerate(path_of(goal), 1):
             step = [part.replace("{today}", today()) if "{today}" in part else part for part in step]
             at = f"step {k} ({' '.join(step)})"
             trial.do(*step)
