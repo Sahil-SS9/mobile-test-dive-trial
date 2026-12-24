@@ -92,8 +92,7 @@ jobs:
           agent-device plugins add "@agent-device/replay@$AGENT_DEVICE_VERSION"
       - name: Record the paths and replay each once
         env:
-          OLLAMA_API_KEY: ${{ secrets.OLLAMA_API_KEY }}
-          AGENT_DEVICE_NO_UPDATE_NOTIFIER: 1
+          AGENT_DEVICE_NO_UPDATE_NOTIFIER: 1 # the key and model come from the job level
         run: |
           export PHONE="${PHONE:-${PHONEDRIVER_DEVICE#*:}}" PATHS="$PWD/paths"
           bash tests/measure.sh "$FILE" "tests/goals/$NAME.txt"
