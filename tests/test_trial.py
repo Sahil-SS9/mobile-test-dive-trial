@@ -263,11 +263,13 @@ trial.end(1, {})
         """The first replay counts. How often it took to record the path is told, and says nothing about the path."""
         d = self.dir.name
         with open(f"{d}/goals.json", "w") as f:
-            json.dump({"notes": {"goals": [{"goal": "dark", "done": {"shows": ["Dark", "General"]}, "path": [["tap", "Cancel"], ["tap", "Settings"], ["tap", "System#1"], ["tap", "Dark"]]}]}}, f)
+            json.dump({"notes": {"allow": ["android.permission.POST_NOTIFICATIONS"], "goals": [{"goal": "dark", "done": {"shows": ["Dark", "General"]}, "path": [["tap", "Cancel"], ["tap", "Settings"], ["tap", "System#1"], ["tap", "Dark"]]}]}}, f)
         open(f"{d}/slow-once", "w").close()  # the first launch doesn't answer
         out = subprocess.run([sys.executable, f"{HERE}/measure.py", "fixed", "notes", "app.apk"], env={**self.env, "GOALS": f"{d}/goals.json"}, capture_output=True, text=True, timeout=170).stdout
         self.assertIn("recorded 1 at try 2", out)
         self.assertIn("1 of 1 first replays finished", out)
+        with open(f"{d}/calls") as f:
+            self.assertIn("pm grant org.example.notes android.permission.POST_NOTIFICATIONS", f.read(), "goals.json says who gets it")
 
     def test_on_an_iphone_a_fresh_start_installs_the_app_again(self):
         """Clearing the app's folder left its preferences, which the simulator keeps in memory. Habo's welcome never came back."""
