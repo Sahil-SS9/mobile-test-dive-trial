@@ -275,7 +275,7 @@ class AgentDevice:
         self.tap_at(f"@{item.ref}") if item.alone else self.tap_at(*item.place())
 
     def tap_at(self, *place): self.act("press", *map(str, place), "--settle")
-    def type(self, text, item): self.act("fill", f"@{item.ref}", text, "--settle")
+    def type(self, text, item): self.act("fill", *([f"@{item.ref}"] if item.alone else map(str, item.place())), text, "--settle")
     def scroll(self, way): self.act("scroll", way, "--settle")
     def back(self): self.act("back", "--settle")
     def enter(self): self.act("keyboard", "enter")
@@ -301,7 +301,7 @@ class AgentDevice:
             target = re.match(r'(?:press|fill|longpress|click) ("(?:[^"\\]|\\.)*")', line)
             if target:
                 path += [f"wait {target[1]} {10000 * SLOW}", "wait stable"]
-            elif re.match(r"press|scroll|swipe|back|keyboard", line):
+            elif re.match(r"press|fill|scroll|swipe|back|keyboard", line):
                 path.append("wait stable")
             path += notes + [line]
             notes = []

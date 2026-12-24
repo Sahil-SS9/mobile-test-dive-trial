@@ -299,8 +299,12 @@ s = trial.Screen(trial.APP, [I("e1", "button", "System", box=(10, 20, 100, 40)),
 trial.phone.act = lambda *a: print(a)
 trial.phone.screen = lambda: s
 for name in ("System#2", "Send", "unnamed button#1", "Theme~right"): trial.do("tap", name)
+f = trial.Screen(trial.APP, [I("e6", "edittext", "", field=True, box=(0, 0, 400, 60)), I("e7", "edittext", "", field=True, box=(0, 100, 400, 60)), I("e8", "edittext", "Author", field=True, box=(0, 200, 400, 60))])
+trial.phone.screen = lambda: f
+for name in ("field#2", "Author"): trial.do("type", "Dune", name)
 """, CONTROLLER="agent-device")
-        self.assertEqual(out.splitlines(), ["('press', '60', '100', '--settle')", "('press', '@e3', '--settle')", "('press', '320', '80', '--settle')", "('press', '368', '230', '--settle')"])
+        self.assertEqual(out.splitlines(), ["('press', '60', '100', '--settle')", "('press', '@e3', '--settle')", "('press', '320', '80', '--settle')", "('press', '368', '230', '--settle')",
+                                            "('fill', '200', '130', 'Dune', '--settle')", "('fill', '@e8', 'Dune', '--settle')"])
 
     def test_a_film_that_was_cut_short_is_no_film(self):
         out = self.python("""
