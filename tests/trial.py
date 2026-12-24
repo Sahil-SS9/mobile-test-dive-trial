@@ -357,6 +357,8 @@ def fresh():
         raise Stopped(f"files the app left outside its own folder couldn't be removed: {plain(left)[:120]}")
     # Granted beforehand for both, because asking for it leads out of the app and into Android's own settings.
     phone.shell("cmd statusbar collapse")  # a notification panel that is down covers the app
+    # Only phonedriver answers this question by itself, and it isn't what is being compared. Most apps never ask.
+    phone.shell(f"pm grant {shlex.quote(APP)} android.permission.POST_NOTIFICATIONS 2> /dev/null")
     phone.shell(f"dumpsys package {shlex.quote(APP)} | grep -q android.permission.MANAGE_EXTERNAL_STORAGE && appops set {shlex.quote(APP)} MANAGE_EXTERNAL_STORAGE allow")
 
 
