@@ -1,6 +1,0 @@
-# Fossify Notes 1.7.0. It needs no account.
-Create a note titled "Shopping" with the text "Buy oat milk" and open it.
-Switch the app's theme to dark.
-Open the About page of the app.
-Use search in the notes list to find the note "Shopping".
-Open the Settings screen of the app.

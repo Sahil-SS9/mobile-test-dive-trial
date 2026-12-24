@@ -1,6 +1,0 @@
-# AnkiDroid 2.25.3. It needs no account.
-Create a basic note in the default deck with front "apple" and back "manzana", and save it.
-Switch the app's theme to dark.
-Open the Statistics screen.
-Open the Help or About page of the app.
-Open the card browser (Browse) and search for "apple" so the matching card is shown.

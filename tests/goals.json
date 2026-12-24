@@ -1,0 +1,123 @@
+{
+  "about": "Every goal says what its last screen has to show, fixed before anything is recorded. `path` is the same for both controllers. In `path`, {today} is the date on the phone.",
+  "localsend": {
+    "version": "1.19.1",
+    "goals": [
+      {
+        "goal": "Change the app's theme to dark in its settings.",
+        "done": { "shows": ["Dark", "General"], "hides": ["Light"] },
+        "path": [["tap", "Settings"], ["tap", "System#1"], ["tap", "Dark"]]
+      },
+      {
+        "goal": "Open the list in the settings where the app's colour is chosen.",
+        "done": { "shows": ["OLED", "Yaru"] },
+        "path": [["tap", "Settings"], ["tap", "System#2"]]
+      },
+      {
+        "goal": "On the Send page, choose to send text, write \"Buy oat milk\" and confirm it, so that it's listed as chosen.",
+        "done": { "shows": ["Files: 1", "Size: 12 B"] },
+        "path": [["tap", "Send"], ["tap", "Text"], ["type", "Buy oat milk", "field#1"], ["tap", "Confirm"]]
+      },
+      {
+        "goal": "Open the page that says what LocalSend is and who made it, from the bottom of the settings.",
+        "done": { "shows": ["Tien Do Nam", "Contributors"] },
+        "path": [["tap", "Settings"], ["scroll", "down"], ["scroll", "down"], ["tap", "Open#1"]]
+      },
+      {
+        "goal": "Open the History page, so that the empty history is shown. Its button is at the top of the Receive page.",
+        "done": { "shows": ["The history is empty.", "History"] },
+        "path": [["tap", "unnamed button#1"]]
+      }
+    ]
+  },
+  "ankidroid": {
+    "version": "2.25.3",
+    "goals": [
+      {
+        "goal": "Create a basic note with the front \"apple\" and the back \"manzana\", save it, and open the card browser so that the card is listed.",
+        "done": { "shows": ["1 card shown"], "once": ["apple"] },
+        "path": [["tap", "Get started"], ["tap", "Add"], ["tap", "Add"], ["type", "apple", "field#1"], ["type", "manzana", "field#2"], ["tap", "Save"], ["back"], ["tap", "Open drawer"], ["tap", "Card browser"]]
+      },
+      {
+        "goal": "Switch the app's theme to Night in its settings.",
+        "done": { "shows": ["Night theme", "Select image"], "hides": ["Follow system"] },
+        "path": [["tap", "Get started"], ["tap", "Open drawer"], ["tap", "Settings"], ["tap", "Appearance"], ["tap", "Theme"], ["tap", "Night"]]
+      },
+      {
+        "goal": "Open the Statistics screen.",
+        "done": { "shows": ["Save PDF"] },
+        "path": [["tap", "Get started"], ["tap", "Open drawer"], ["tap", "Statistics"]]
+      },
+      {
+        "goal": "Open the Help menu.",
+        "done": { "shows": ["Using AnkiDroid", "Community"] },
+        "path": [["tap", "Get started"], ["tap", "Open drawer"], ["tap", "Help"]]
+      },
+      {
+        "goal": "Create a basic note with the front \"apple\" and the back \"manzana\", then search the card browser for \"apple\" so that the card is found.",
+        "done": { "typed": ["apple"], "once": ["apple"], "shows": ["Card Type"] },
+        "path": [["tap", "Get started"], ["tap", "Add"], ["tap", "Add"], ["type", "apple", "field#1"], ["type", "manzana", "field#2"], ["tap", "Save"], ["back"], ["tap", "Open drawer"], ["tap", "Card browser"], ["tap", "Search"], ["type", "apple", "field#1"], ["enter"]]
+      }
+    ]
+  },
+  "fossify-notes": {
+    "version": "1.7.0",
+    "goals": [
+      {
+        "goal": "Create a new note called \"Shopping\" and write \"Buy oat milk\" in it.",
+        "done": { "shows": ["Shopping"], "typed": ["Buy oat milk"] },
+        "path": [["tap", "Create a new note"], ["type", "Shopping", "field#1"], ["tap", "OK"], ["type", "Buy oat milk", "field#1"]]
+      },
+      {
+        "goal": "Change the app's theme to Dark, save it, and open the page with the theme again.",
+        "done": { "shows": ["App theme", "Dark"] },
+        "path": [["tap", "More options"], ["tap", "Settings"], ["tap", "Customize appearance"], ["tap", "App theme"], ["tap", "OK"], ["tap", "Dark"], ["tap", "Save"], ["tap", "Customize appearance"]]
+      },
+      {
+        "goal": "Open the About page of the app.",
+        "done": { "shows": ["Frequently asked questions"] },
+        "path": [["tap", "More options"], ["tap", "About"]]
+      },
+      {
+        "goal": "Write \"Buy oat milk\" in the first note, then use the search to look for \"oat\".",
+        "done": { "shows": ["Previous", "Next"], "typed": ["oat", "Buy oat milk"] },
+        "path": [["type", "Buy oat milk", "field#1"], ["tap", "Search"], ["type", "oat", "field#1"]]
+      },
+      {
+        "goal": "Open the Settings page of the app.",
+        "done": { "shows": ["Customize widget colors"] },
+        "path": [["tap", "More options"], ["tap", "Settings"]]
+      }
+    ]
+  },
+  "habo": {
+    "version": "4.0.0",
+    "goals": [
+      {
+        "goal": "Get past the welcome screens and create a habit called \"Drink water\", so that it's in the list.",
+        "done": { "shows": ["Drink water", "Modify"] },
+        "path": [["tap", "Cancel"], ["tap", "Skip"], ["tap", "Done"], ["tap", "Add"], ["type", "Drink water", "field#1"], ["tap", "Save"]]
+      },
+      {
+        "goal": "Create the habit \"Drink water\", mark it as done today, and open the statistics so that they count it.",
+        "done": { "shows": ["Current streak 1"] },
+        "path": [["tap", "Cancel"], ["tap", "Skip"], ["tap", "Done"], ["tap", "Add"], ["type", "Drink water", "field#1"], ["tap", "Save"], ["tap", "{today}"], ["tap", "Check"], ["tap", "Statistics"]]
+      },
+      {
+        "goal": "Create the habit \"Drink water\" and open the statistics.",
+        "done": { "shows": ["Top streak 0"] },
+        "path": [["tap", "Cancel"], ["tap", "Skip"], ["tap", "Done"], ["tap", "Add"], ["type", "Drink water", "field#1"], ["tap", "Save"], ["tap", "Statistics"]]
+      },
+      {
+        "goal": "Change the app's theme to Dark in its settings.",
+        "done": { "shows": ["Theme Dark"] },
+        "path": [["tap", "Cancel"], ["tap", "Skip"], ["tap", "Done"], ["tap", "Settings"], ["tap", "Theme"], ["tap", "Dark"]]
+      },
+      {
+        "goal": "Open the About window at the bottom of the settings.",
+        "done": { "shows": ["View licenses", "Privacy Policy"] },
+        "path": [["tap", "Cancel"], ["tap", "Skip"], ["tap", "Done"], ["tap", "Settings"], ["scroll", "down"], ["scroll", "down"], ["tap", "About"]]
+      }
+    ]
+  }
+}

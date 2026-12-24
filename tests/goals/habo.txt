@@ -1,6 +1,0 @@
-# Habo 4.0.0. It needs no account.
-Create a habit named "Drink water" so that it appears in the habit list.
-Mark the habit "Drink water" as done for today.
-Open the details or statistics page of the habit "Drink water".
-Switch the app's theme to dark in the settings.
-Open the About page (or a help page) from the settings.

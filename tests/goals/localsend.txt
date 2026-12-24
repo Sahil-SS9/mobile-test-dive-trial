@@ -1,6 +1,0 @@
-# LocalSend 1.19.1. It works with no account.
-Change the app's appearance to the dark theme in its settings.
-Open the page in the settings where the theme colour is chosen.
-On the Send page, choose to send text, write "Buy oat milk" and confirm it, so that it's listed as chosen.
-Open the page that says what LocalSend is, from the settings.
-Open the History page from the settings, so that the history list is shown.

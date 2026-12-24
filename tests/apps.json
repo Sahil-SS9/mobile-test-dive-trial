@@ -32,33 +32,13 @@
       "id": "com.pavlenko.Habo",
       "url": "https://github.com/xpavle00/Habo/releases/download/v4.0.0-foss/app-x86_64-release_signed.apk",
       "sha256": "f3e7996440818a09367fb011b2bd20154a7e70cdd81772a660fb3f2a6d39e3a1"
-    }
-  },
-  "lichess": {
+    },
     "ios": {
-      "id": "org.lichess.mobileV2",
-      "repo": "https://github.com/lichess-org/mobile.git",
-      "ref": "v0.33.1",
+      "id": "com.pavlenko.Habo",
+      "repo": "https://github.com/xpavle00/Habo.git",
+      "ref": "v4.0.0",
       "dir": ".",
-      "flutter": "3.50.3"
-    }
-  },
-  "openreads": {
-    "ios": {
-      "id": "software.mdev.bookstracker",
-      "repo": "https://github.com/mateusz-bak/openreads.git",
-      "ref": "56f38aa2c6b11fdc985ab1cb4528d972707a9ee8",
-      "dir": ".",
-      "flutter": "3.50.3"
-    }
-  },
-  "medito": {
-    "ios": {
-      "id": "org.meditofoundation",
-      "repo": "https://github.com/meditohq/medito-app.git",
-      "ref": "v2.0.48",
-      "dir": ".",
-      "flutter": "3.50.3"
+      "flutter": "3.41.5"
     }
   }
 }
