@@ -3,4 +3,4 @@ Create a habit named "Drink water" so that it appears in the habit list.
 Mark the habit "Drink water" as done for today.
 Open the details or statistics page of the habit "Drink water".
 Switch the app's theme to dark in the settings.
-In the settings, change one setting that is not already in the state you want, and end on words that show the new state.
+Open the About page (or a help page) from the settings.

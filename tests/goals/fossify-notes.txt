@@ -3,4 +3,4 @@ Create a note titled "Shopping" with the text "Buy oat milk" and open it.
 Switch the app's theme to dark.
 Open the About page of the app.
 Use search in the notes list to find the note "Shopping".
-Create a note "Ideas" with the text "Call the plumber", then delete it and confirm if asked.
+Open the Settings screen of the app.
