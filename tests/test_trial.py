@@ -297,6 +297,24 @@ trial.fresh(); print("--"); trial.allowed = ["android.permission.POST_NOTIFICATI
         self.assertNotIn("pm grant", without)
         self.assertIn("pm grant org.example.notes android.permission.POST_NOTIFICATIONS", with_it)
 
+    def test_a_scroll_that_could_not_start_becomes_a_flick(self):
+        """On Habo's settings, agent-device's iPhone half finds nothing to scroll and says so before it touches anything."""
+        out = self.python("""
+def call(*a, **k):
+    if a[0] == "scroll": raise trial.Stopped(why)
+    print(*a)
+trial.phone.call = call
+trial.phone.nodes = lambda *flags: ("", [{"rect": {"x": 0, "y": 100, "width": 400, "height": 800}}])
+why = "Error (COMMAND_FAILED): scroll could not resolve a usable interaction frame. May have reached the device."
+trial.do("scroll", "down"); trial.do("scroll", "up"); trial.do("swipe", "left"); print("spoiled:", repr(trial.spoiled))
+trial.spoiled = "an earlier step"; trial.do("scroll", "down"); print("spoiled:", trial.spoiled)
+trial.spoiled = ""; why = "agent-device scroll didn't answer in 120 seconds"
+try: trial.do("scroll", "down"); print("went on")
+except trial.Stopped: print("spoiled:", trial.spoiled)
+""", CONTROLLER="agent-device")
+        self.assertEqual(out.splitlines(), ["swipe 200 700 200 300 --settle", "swipe 200 300 200 700 --settle", "swipe 340 500 60 500 --settle", "spoiled: ''",
+                                            "swipe 200 700 200 300 --settle", "spoiled: an earlier step", "spoiled: agent-device scroll didn't answer in 120 seconds"])
+
     def test_a_swipe_turns_a_page(self):
         """phonedriver's plain swipe drags half a screen and stops, so a page falls back."""
         out = self.python("trial.phone.call = lambda *a, **k: print(a)\ntrial.do('swipe', 'left')")

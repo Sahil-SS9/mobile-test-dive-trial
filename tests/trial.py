@@ -277,15 +277,28 @@ class AgentDevice:
 
     def tap_at(self, *place): self.act("press", *map(str, place), "--settle")
     def type(self, text, item): self.act("fill", *([f"@{item.ref}"] if item.alone else map(str, item.place())), text, "--settle")
-    def scroll(self, way): self.act("scroll", way, "--settle")
+    def scroll(self, way):
+        global spoiled
+        before = spoiled
+        try:
+            self.act("scroll", way, "--settle")
+        except Stopped as e:
+            if "usable interaction frame" not in str(e):
+                raise
+            # Its iPhone half says this before it touches anything, on Habo's settings for one. A flick by place does the same.
+            spoiled = before
+            self.flick(*{"down": (0.5, 0.75, 0.5, 0.25), "up": (0.5, 0.25, 0.5, 0.75)}[way])
+
     def back(self): self.act("back", "--settle")
     def enter(self): self.act("keyboard", "enter")
 
-    def swipe(self, way):
-        rect = next(n["rect"] for n in self.nodes()[1] if n.get("rect"))
-        y, left, right = rect["y"] + rect["height"] / 2, rect["x"] + rect["width"] * 0.15, rect["x"] + rect["width"] * 0.85
-        ends = (right, left) if way == "left" else (left, right)
-        self.act("swipe", str(round(ends[0])), str(round(y)), str(round(ends[1])), str(round(y)), "--settle")
+    def swipe(self, way): self.flick(*{"left": (0.85, 0.5, 0.15, 0.5), "right": (0.15, 0.5, 0.85, 0.5)}[way])
+
+    def flick(self, x1, y1, x2, y2):
+        """From one place to another, each as a share of the screen."""
+        r = next(n["rect"] for n in self.nodes()[1] if n.get("rect"))
+        at = lambda x, y: (str(round(r["x"] + r["width"] * x)), str(round(r["y"] + r["height"] * y)))
+        self.act("swipe", *at(x1, y1), *at(x2, y2), "--settle")
 
     def save(self, n):
         self.call("close")
