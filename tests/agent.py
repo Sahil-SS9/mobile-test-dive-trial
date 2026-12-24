@@ -29,17 +29,22 @@ def ask(model, messages, timeout):
     body = json.dumps({"model": model, "messages": messages, "tools": [TOOL], "tool_choice": "auto", "stream": False}).encode()
     req = urllib.request.Request(BASE + "/chat/completions", data=body, headers={
         "Authorization": "Bearer " + KEY, "Content-Type": "application/json"})
-    for attempt in range(4):
+    for attempt in range(10):
         try:
             with urllib.request.urlopen(req, timeout=timeout) as r:
                 return json.loads(r.read())
         except urllib.error.HTTPError as x:
             text = x.read()[:300].decode("utf-8", "replace")
-            if x.code in (429, 500, 502, 503, 504) and attempt < 3:
-                time.sleep(10 * (attempt + 1)); continue
+            if x.code in (429, 500, 502, 503, 504) and attempt < 9:
+                wait = 20 * (attempt + 1) # a free-tier rate limit clears by itself; wait it out
+                retry = x.headers.get("retry-after") if x.headers else None
+                try: wait = max(wait, int(retry))
+                except (TypeError, ValueError): pass
+                print(f"(waiting {wait}s: HTTP {x.code})", file=sys.stderr); sys.stderr.flush()
+                time.sleep(wait); continue
             raise SystemExit(f"the model refused: HTTP {x.code}: {text}")
         except (urllib.error.URLError, TimeoutError) as x:
-            if attempt < 3:
+            if attempt < 9:
                 time.sleep(5 * (attempt + 1)); continue
             raise SystemExit(f"the model didn't answer: {x}")
 
