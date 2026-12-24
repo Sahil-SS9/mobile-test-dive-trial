@@ -286,6 +286,17 @@ trial.fresh()
                 did = [line.split()[1] for line in f]
             self.assertEqual(did, ["terminate", "uninstall", "install", "keychain", "privacy"], controller)
 
+    def test_only_an_app_that_needs_a_permission_gets_it(self):
+        """Given to every app, it took away Habo's own question, and with it the first step of all five paths."""
+        out = self.python("""
+trial.phone.clear = lambda: None
+trial.phone.shell = lambda command: (print(command), "0")[1]
+trial.fresh(); print("--"); trial.allowed = ["android.permission.POST_NOTIFICATIONS"]; trial.fresh()
+""")
+        without, with_it = out.split("--")
+        self.assertNotIn("pm grant", without)
+        self.assertIn("pm grant org.example.notes android.permission.POST_NOTIFICATIONS", with_it)
+
     def test_a_swipe_turns_a_page(self):
         """phonedriver's plain swipe drags half a screen and stops, so a page falls back."""
         out = self.python("trial.phone.call = lambda *a, **k: print(a)\ntrial.do('swipe', 'left')")

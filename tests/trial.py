@@ -10,6 +10,7 @@ APP, PHONE, PATHS = os.environ["APP"], os.environ["PHONE"], os.environ["PATHS"]
 SHARED = "/storage/emulated/0"  # where an Android app can save files that clearing the app doesn't remove
 SEEN = "/data/local/tmp/mobile-test-dive"
 SLOW = 3 if PLATFORM == "ios" else 1  # GitHub's free Macs take minutes for what the Android emulator does in seconds
+allowed = []  # permissions the app gets beforehand, from goals.json
 spoiled = ""  # why the path being recorded can't be saved any more
 
 
@@ -367,8 +368,8 @@ def fresh():
         raise Stopped(f"files the app left outside its own folder couldn't be removed: {plain(left)[:120]}")
     # Granted beforehand for both, because asking for it leads out of the app and into Android's own settings.
     phone.shell("cmd statusbar collapse")  # a notification panel that is down covers the app
-    # Only phonedriver answers this question by itself, and it isn't what is being compared. Most apps never ask.
-    phone.shell(f"pm grant {shlex.quote(APP)} android.permission.POST_NOTIFICATIONS 2> /dev/null")
+    for permission in allowed:  # only phonedriver answers Android's own questions, and that isn't what is being compared
+        phone.shell(f"pm grant {shlex.quote(APP)} {permission}")
     phone.shell(f"dumpsys package {shlex.quote(APP)} | grep -q android.permission.MANAGE_EXTERNAL_STORAGE && appops set {shlex.quote(APP)} MANAGE_EXTERNAL_STORAGE allow")
 
 

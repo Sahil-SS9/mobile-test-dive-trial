@@ -12,7 +12,8 @@ import trial
 
 mode, name, file = sys.argv[1:4]
 here = os.path.dirname(os.path.abspath(__file__))
-goals = json.load(open(os.environ.get("GOALS") or f"{here}/goals.json"))[name]["goals"]
+app = json.load(open(os.environ.get("GOALS") or f"{here}/goals.json"))[name]
+goals, trial.allowed = app["goals"], app.get("allow", [])
 only = [int(n) for n in os.environ.get("ONLY", "").replace(",", " ").split()] or range(1, len(goals) + 1)
 os.makedirs(trial.PATHS, exist_ok=True)
 rows = []

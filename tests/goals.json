@@ -152,6 +152,7 @@
   },
   "lichess": {
     "version": "0.33.1",
+    "allow": ["android.permission.POST_NOTIFICATIONS"],
     "goals": [
       {
         "goal": "Set the app's background to dark in the theme settings.",
