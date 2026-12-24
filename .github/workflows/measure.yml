@@ -59,13 +59,15 @@ jobs:
             echo "$(app sha256)  app.apk" | shasum -a 256 -c -
             echo "FILE=app.apk" >> "$GITHUB_ENV"
           else
-            git clone -q --depth 1 --branch "$(app ref)" "$(app repo)" src
+            git clone -q --depth 1 --branch "$(app ref)" "$(app repo)" src 2> /dev/null || \
+              { git clone -q "$(app repo)" src && git -C src checkout -q "$(app ref)"; }
             echo "SRC=$PWD/src/$(app dir)" >> "$GITHUB_ENV"
+            echo "FLUTTER_VERSION=$(app flutter)" >> "$GITHUB_ENV" # each app has its own Flutter version
           fi
       - if: inputs.platform == 'ios'
         uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
         with:
-          flutter-version: 3.50.3
+          flutter-version: ${{ env.FLUTTER_VERSION }}
           channel: stable
           cache: true
       - if: inputs.platform == 'ios'
