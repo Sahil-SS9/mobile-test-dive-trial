@@ -1,42 +1,50 @@
 name: Real apps
-# Milestone 3: an agent records paths in a real app with one controller, and each path is replayed once.
-# It spends money on the model, so it only ever starts by hand.
+# Milestone 3: paths in real apps, recorded and then replayed from a fresh start, with either controller on the same phone.
+# `fixed` follows the paths in tests/goals.json and needs no key. `agent` lets a model find the way, so it costs model time.
 on:
   workflow_dispatch:
     inputs:
+      mode:
+        description: fixed (no AI, the same path for both) or agent
+        type: choice
+        options: [fixed, agent]
+        default: fixed
       platform:
-        description: android or ios
-        required: true
+        description: The phone
+        type: choice
+        options: [android, ios]
+        default: android
       apps:
         description: A JSON list of names from tests/apps.json
-        required: true
+        default: '["localsend", "ankidroid", "fossify-notes", "habo"]'
       controllers:
         description: The controllers to try
         default: '["phonedriver", "agent-device"]'
-      max_turns:
-        description: The most model turns one agent may take
-        default: "300"
+      replays:
+        description: Replays of each path. The first one is the one that counts
+        default: "1"
+      only:
+        description: Only these goals, such as "1 4". Empty means all
+        default: ""
+      at_once:
+        description: The most jobs at one time
+        default: "4"
       ios_runner:
-        description: The Mac pool for iPhone jobs (macos-latest, macos-15, macos-15-intel)
-        default: "macos-latest"
+        description: The Mac to use. The arm64 queue often cancels jobs that wait
+        default: macos-15-intel
 permissions:
   contents: read
 jobs:
   measure:
     strategy:
       fail-fast: false
-      max-parallel: 2 # more at once trips the model account's session limit
+      max-parallel: ${{ fromJSON(inputs.at_once) }}
       matrix:
         app: ${{ fromJSON(inputs.apps) }}
         controller: ${{ fromJSON(inputs.controllers) }}
     runs-on: ${{ inputs.platform == 'ios' && inputs.ios_runner || 'ubuntu-latest' }}
     timeout-minutes: 180
     env:
-      AGENT_DEVICE_VERSION: 0.22.10
-      AGENT_BASE_URL: https://api.commandcode.ai/provider/v1
-      OLLAMA_API_KEY: ${{ secrets.COMMANDCODE_API_KEY }} # agent.py reads either name
-      AGENT_MODEL: ${{ vars.AGENT_MODEL || 'deepseek/deepseek-v4.1-flash' }}
-      MAX_TURNS: ${{ inputs.max_turns }}
       PLATFORM: ${{ inputs.platform }}
       CONTROLLER: ${{ matrix.controller }}
       NAME: ${{ matrix.app }}
@@ -44,14 +52,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 22
+      - name: Check the recorder itself
+        run: python3 -m unittest discover -s tests -p 'test_*.py'
       - if: inputs.platform == 'ios'
-        name: Latest Xcode, with the keyboard kept on the screen
-        run: |
-          sudo xcode-select -s "$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)"
-          defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false
+        name: Latest Xcode
+        run: sudo xcode-select -s "$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)"
       - name: Get the app
         run: |
           set -euo pipefail
@@ -60,51 +65,68 @@ jobs:
           if [ "$PLATFORM" = android ]; then
             curl -fsSL --retry 3 -o app.apk "$(app url)"
             echo "$(app sha256)  app.apk" | shasum -a 256 -c -
-            echo "FILE=app.apk" >> "$GITHUB_ENV"
+            echo "FILE=$PWD/app.apk" >> "$GITHUB_ENV"
           else
-            git clone -q --depth 1 --branch "$(app ref)" "$(app repo)" src 2> /dev/null || \
-              { git clone -q "$(app repo)" src && git -C src checkout -q "$(app ref)"; }
-            echo "SRC=$PWD/src/$(app dir)" >> "$GITHUB_ENV"
             echo "FLUTTER_VERSION=$(app flutter)" >> "$GITHUB_ENV" # each app has its own Flutter version
+            echo "BUILT=$NAME-$(jq -c --arg n "$NAME" '.[$n].ios' tests/apps.json | shasum -a 256 | cut -c1-12)" >> "$GITHUB_ENV"
           fi
       - if: inputs.platform == 'ios'
+        id: built
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: built
+          key: ios-app-${{ env.BUILT }}-${{ runner.arch }}
+      - if: inputs.platform == 'ios' && steps.built.outputs.cache-hit != 'true'
         uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
         with:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           channel: stable
           cache: true
-      - if: inputs.platform == 'ios'
+      - if: inputs.platform == 'ios' && steps.built.outputs.cache-hit != 'true'
         name: Build the iPhone app
         run: |
           set -euo pipefail
-          (cd "$SRC" && flutter pub get && flutter build ios --simulator --debug)
-          mkdir -p apps/app
-          cp -R "$SRC"/build/ios/iphonesimulator/*.app apps/app/
-          ls -d apps/app/*.app | sort | head -1 > /dev/null
-          echo "FILE=$(ls -d "$PWD"/apps/app/*.app | sort | head -1)" >> "$GITHUB_ENV"
-      - if: matrix.controller == 'phonedriver'
-        name: Start a phone, with phonedriver
-        uses: hridaya423/phonedriver@fbd2e17268254863b3943fb4f6001c354ecf612c # v0.2.1
-        with:
-          platform: ${{ inputs.platform }}
-          version: 0.2.1
-          runs: tests/hello.steps # opens Settings, because the action needs one saved path
+          app() { jq -r --arg n "$NAME" ".[\$n].ios.$1 // empty" tests/apps.json; }
+          git init -q src
+          git -C src fetch -q --depth 1 "$(app repo)" "$(app ref)"
+          git -C src checkout -q FETCH_HEAD
+          cd "src/$(app dir)"
+          flutter pub get
+          if [ -n "$(cd "$GITHUB_WORKSPACE" && app before)" ]; then bash -c "$(cd "$GITHUB_WORKSPACE" && app before)"; fi # some apps generate code first
+          flutter build ios --simulator --debug
+          mkdir -p "$GITHUB_WORKSPACE/built"
+          cp -R build/ios/iphonesimulator/*.app "$GITHUB_WORKSPACE/built/"
+      - if: inputs.platform == 'ios'
+        run: echo "FILE=$(find "$PWD/built" -maxdepth 1 -name '*.app' | sort | head -1)" >> "$GITHUB_ENV"
+      - name: Start a phone, the same one for both controllers
+        run: bash tests/start-phone.sh "$PLATFORM"
       - if: matrix.controller == 'agent-device'
-        name: Start a phone, with agent-device
-        run: |
-          bash tests/start-phone.sh "$PLATFORM"
-          npm install --global --silent "agent-device@$AGENT_DEVICE_VERSION"
-          agent-device plugins add "@agent-device/replay@$AGENT_DEVICE_VERSION"
-      - name: Record the paths and replay each once
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - name: Install the controller
+        run: bash tests/install-controller.sh "$CONTROLLER"
+      - name: Record every path, then replay it from a fresh start
         env:
-          AGENT_DEVICE_NO_UPDATE_NOTIFIER: 1 # the key and model come from the job level
+          AGENT_BASE_URL: https://api.commandcode.ai/provider/v1
+          AGENT_API_KEY: ${{ inputs.mode == 'agent' && secrets.COMMANDCODE_API_KEY || '' }} # only this step can read it
+          AGENT_MODEL: ${{ vars.AGENT_MODEL || 'deepseek/deepseek-v4.1-flash' }}
+          REPLAYS: ${{ inputs.replays }}
+          ONLY: ${{ inputs.only }}
+          MODE: ${{ inputs.mode }}
         run: |
-          export PHONE="${PHONE:-${PHONEDRIVER_DEVICE#*:}}" PATHS="$PWD/paths"
-          bash tests/measure.sh "$FILE" "tests/goals/$NAME.txt"
-          { echo "### $NAME, $PLATFORM, $CONTROLLER"; cat paths/results.txt; echo '```'; cat paths/results.tsv; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          export PATHS="$PWD/paths"
+          python3 tests/measure.py "$MODE" "$NAME" "$FILE"
+      - if: always() && matrix.controller == 'phonedriver' && matrix.app == 'localsend' && inputs.platform == 'android' && inputs.mode == 'fixed'
+        name: Keep what phonedriver really answers
+        run: bash tests/facts.sh paths/facts || true
+      - name: Show the results
+        if: always()
+        run: |
+          { echo "### $NAME, $PLATFORM, $CONTROLLER"; cat paths/results.txt; echo '```'; cat paths/results.tsv; echo '```'; } >> "$GITHUB_STEP_SUMMARY" 2>&1 || true
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
-          name: paths-${{ inputs.platform }}-${{ matrix.app }}-${{ matrix.controller }}
+          name: ${{ inputs.mode }}-${{ inputs.platform }}-${{ matrix.app }}-${{ matrix.controller }}
           path: paths
-          if-no-files-found: error
+          if-no-files-found: warn
