@@ -22,6 +22,7 @@ def items():
     if s["on"] == "settings": return [("button", "System", ""), ("button", "System", ""), ("text", "General", "")]
     if s["on"] == "menu": return [("button", "Light", ""), ("button", "Dark", "")]
     if s["on"] == "dark": return [("button", "Dark", ""), ("button", "System", ""), ("text", "General", "")]
+def panel(): return os.path.exists(home + "/panel")  # the phone's own notification panel, down over the app
 def go(where): s["on"] = where; s["at"] = time.time()
 def tap(label, nth=0):
     if label == "Cancel": go("home")
@@ -36,12 +37,13 @@ def fail(why): save(); print("error: " + why, file=sys.stderr); sys.exit(1)
 c = a[0]
 if c == "apps" and a[1] == "clear": s["notes"] = 0
 elif c == "shell":
+    if "statusbar collapse" in a[1] and panel() and not os.path.exists(home + "/panel-stays"): os.remove(home + "/panel")
     if "rm -rf" in a[1]:
         if not os.path.exists(home + "/stuck"): s["shared"] = 0
         print(s["shared"])
 elif c == "launch": go("dialog"); step({"kind": "launch", "app": a[1], "restart": True})
 elif c == "snapshot":
-    print(json.dumps({"header": {"app": {"id": "org.example.notes"}}, "elements": [{"ref": f"e{i}", "role": r, "label": l, "value": v} for i, (r, l, v) in enumerate(items(), 1)]}))
+    print(json.dumps({"header": {"app": {"id": "" if panel() else "org.example.notes"}}, "elements": [{"ref": f"e{i}", "role": r, "label": l, "value": v} for i, (r, l, v) in enumerate(items(), 1)]}))
 elif c == "tap":
     r, l, v = items()[int(a[1][2:]) - 1]; step({"kind": "tap", "target": {"role": None, "text": l} if l else {"point": {"x": 1, "y": 2}}}); tap(l); print("{}")
 elif c == "type": s["typed"] = a[1]; step({"kind": "type", "text": a[1], "into": {"role": None, "text": "Title"}})
@@ -181,6 +183,8 @@ open "org.example.notes" --relaunch
 # agent-device:target-v1 {"role":"button","label":"Cancel"}
 press "role=\\"button\\" label=\\"Cancel\\" || label=\\"Cancel\\""
 scroll "down"
+screenshot "/paths/1.last.png"
+press 60 100
 # agent-device:target-v1 {"role":"edittext"}
 fill "role=\\"edittext\\" editable=true" "Buy oat milk"
 close
@@ -194,10 +198,58 @@ except trial.Lost as e: print("lost:", e)
 ''', CONTROLLER="agent-device")
         lines = out.splitlines()
         at = lines.index('press "role=\\"button\\" label=\\"Cancel\\" || label=\\"Cancel\\""')
-        self.assertEqual(lines[at - 2], 'wait "role=\\"button\\" label=\\"Cancel\\" || label=\\"Cancel\\"" 10000')
+        self.assertEqual(lines[at - 3], 'wait "role=\\"button\\" label=\\"Cancel\\" || label=\\"Cancel\\"" 10000')
+        self.assertEqual(lines[at - 2], "wait stable", "it saw the target while the screen before was still going away")
+        self.assertNotIn("screenshot", out, "a replay would write over the recording's own picture")
+        self.assertEqual(lines[lines.index("press 60 100") - 1], "wait stable")
         self.assertTrue(lines[at - 1].startswith("# agent-device:target-v1"))
         self.assertEqual(lines[at + 1:at + 3], ["wait stable", 'scroll "down"'])
         self.assertIn("lost: agent-device doesn't save a step that opens another app", out)
+
+    def test_the_second_text_of_a_row_is_read_and_a_placeholder_is_not(self):
+        """The picture showed "App theme: Dark", and the word was in a part of the answer nobody read."""
+        out = self.python("""
+import json, types
+rows = [{"ref": "e1", "role": "button", "label": "App theme", "value": None, "hint": "Dark", "state": "ENABLED"},
+        {"ref": "e2", "role": "text_field", "label": "Email", "value": None, "hint": "name@example.com", "state": "ENABLED"}]
+trial.phone.call = lambda *a, **k: types.SimpleNamespace(stdout=json.dumps({"header": {"app": {"id": trial.APP}}, "elements": rows}))
+s = trial.phone.screen()
+print([i.text for i in s.items], repr(trial.missing({"shows": ["App theme", "Dark"]}, s)))
+print(trial.missing({"typed": ["name@example.com"]}, s))
+""")
+        self.assertIn("['App theme Dark', 'Email'] ''", out)
+        self.assertIn('no text field says "name@example.com"', out)
+
+    def test_a_recording_never_starts_behind_another_screen(self):
+        out = self.python("""
+home = trial.os.environ["PRETEND"]
+open(home + "/panel", "w").close(); print(trial.begin(1).app)
+open(home + "/panel-stays", "w").close(); open(home + "/panel", "w").close()
+try: trial.begin(1); print("recorded")
+except trial.Stopped as e: print("refused:", e)
+""")
+        self.assertEqual(out.splitlines()[0], "org.example.notes", "the panel is closed first")
+        self.assertIn("refused: the app isn't in front", out)
+
+    def test_a_field_without_a_name_is_typed_into_where_the_cursor_is(self):
+        """Kept by its place, it was missed as soon as the keyboard moved the window."""
+        out = self.python("""
+trial.phone.call = lambda *a, **k: print(a)
+for item in (trial.Item("e1", "text_field", "", field=True, state="ENABLED | FOCUSED"), trial.Item("e2", "text_field", "Name", field=True, state="ENABLED | FOCUSED"),
+             trial.Item("e3", "text_field", "", field=True, state="ENABLED")): trial.phone.type("oat", item)
+""")
+        self.assertEqual(out.splitlines(), ["('type', 'oat')", "('type', 'oat', '--into', '@e2')", "('type', 'oat', '--into', '@e3')"])
+
+    def test_things_that_share_a_name_are_kept_by_their_place(self):
+        out = self.python("""
+I = trial.Item
+s = trial.Screen(trial.APP, [I("e1", "button", "System", box=(10, 20, 100, 40)), I("e2", "button", "System", box=(10, 80, 100, 40)), I("e3", "button", "Send", box=(0, 0, 10, 10)),
+                             I("e4", "button", "", box=(300, 60, 40, 40)), I("e5", "button", "Theme Device", box=(0, 200, 400, 60))])
+trial.phone.act = lambda *a: print(a)
+trial.phone.screen = lambda: s
+for name in ("System#2", "Send", "unnamed button#1", "Theme~right"): trial.do("tap", name)
+""", CONTROLLER="agent-device")
+        self.assertEqual(out.splitlines(), ["('press', '60', '100', '--settle')", "('press', '@e3', '--settle')", "('press', '320', '80', '--settle')", "('press', '368', '230', '--settle')"])
 
     def test_a_film_that_was_cut_short_is_no_film(self):
         out = self.python("""

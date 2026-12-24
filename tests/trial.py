@@ -45,10 +45,15 @@ def says(text, words):
 
 
 class Item:
-    def __init__(self, ref, role, label, value="", field=False, state=""):
-        self.ref, self.role, self.label, self.field, self.state = ref, role or "item", plain(label), field, state
+    def __init__(self, ref, role, label, value="", field=False, state="", box=(0, 0, 0, 0)):
+        self.ref, self.role, self.label, self.field, self.state, self.box = ref, role or "item", plain(label), field, state, box
+        self.alone = bool(self.label)  # a screen says no when two things share the name
         value = plain(value)
         self.text = self.label if value in ("", self.label) else f"{self.label} {value}".strip()
+
+    def place(self, along=0.5):
+        x, y, w, h = self.box
+        return round(x + w * along), round(y + h / 2)
 
     def line(self):
         return " ".join(p for p in (f"@{self.ref}", self.role, json.dumps(self.text, ensure_ascii=False), self.state) if p)
@@ -59,6 +64,9 @@ class Screen:
 
     def __init__(self, app, items, words=None):
         self.app, self.items, self.words = app, items, items if words is None else words
+        named = collections.Counter(i.label for i in items)
+        for i in items:
+            i.alone = bool(i.label) and named[i.label] == 1
 
     def text(self):
         numbered = {i.text for i in self.items}
@@ -147,16 +155,25 @@ class PhoneDriver:
             role = str(e.get("role") or "")
             state = e.get("state")
             state = " ".join(state) if isinstance(state, list) else state if isinstance(state, str) else ""
-            items.append(Item(str(e["ref"]).lstrip("@"), role, e.get("label"), e.get("value"), bool(re.search(r"field|textbox", role)), state))
+            field, b = bool(re.search(r"field|textbox", role)), e.get("bounds") or {}
+            # The second text of a row, such as "Dark" beside "App theme", comes as its hint. A field's hint is a placeholder.
+            value = " ".join(v for v in (e.get("value"), None if field else e.get("hint")) if v)
+            items.append(Item(str(e["ref"]).lstrip("@"), role, e.get("label"), value, field, state, [b.get(k, 0) for k in "xywh"]))
         return Screen((head.get("app") or {}).get("id") or "", items)
 
-    def tap(self, item):
-        answer = self.call("tap", f"@{item.ref}", "--json").stdout
+    def tap(self, item): self.tap_at(f"@{item.ref}")
+
+    def tap_at(self, *place):
+        answer = self.call("tap", ",".join(map(str, place)), "--json").stdout
         reason = (json.loads(answer).get("nochange") or {}).get("reason")
         if reason in ("covered", "no_tap", "not_responding", "behind"):
             raise Stopped(f"the tap didn't land: {reason}")
 
-    def type(self, text, item): self.call("type", text, "--into", f"@{item.ref}")
+    def type(self, text, item):
+        # A field without a name is kept by its place, and the keyboard moves it. The cursor is in it already, so no place is needed.
+        here = not item.label and "FOCUSED" in item.state
+        self.call("type", text, *([] if here else ["--into", f"@{item.ref}"]))
+
     def scroll(self, way): self.call("scroll", way)
     def swipe(self, way): self.call("swipe", way)
     def back(self): self.call("press", "back")
@@ -234,7 +251,9 @@ class AgentDevice:
         def item(n):
             role = str(n.get("kind") or n.get("role") or n.get("type") or "")
             state = [w for w, on in (("on", n.get("checked") is True), ("off", n.get("checked") is False), ("selected", n.get("selected")), ("disabled", n.get("enabled") is False)) if on]
-            return Item(str(n.get("ref") or ""), role, n.get("label") or n.get("text"), n.get("value"), bool(n.get("editable")) or "field" in role, " ".join(state))
+            r = n.get("rect") or {}
+            return Item(str(n.get("ref") or ""), role, n.get("label") or n.get("text"), n.get("value"), bool(n.get("editable")) or "field" in role, " ".join(state),
+                        [r.get(k, 0) for k in ("x", "y", "width", "height")])
         app, every = self.nodes()
         # The numbers have to come from the interactive reading, taken last. A replay reads the screen that way, and
         # refuses a step whose surroundings were recorded from the full one.
@@ -250,7 +269,11 @@ class AgentDevice:
                 raise Lost(f"agent-device doesn't save a step that opens another app: {e}")
             raise
 
-    def tap(self, item): self.act("press", f"@{item.ref}", "--settle")
+    def tap(self, item):
+        # It keeps a name and a role. When two things share those, its replay refuses to choose, so the place is kept instead.
+        self.tap_at(f"@{item.ref}") if item.alone else self.tap_at(*item.place())
+
+    def tap_at(self, *place): self.act("press", *map(str, place), "--settle")
     def type(self, text, item): self.act("fill", f"@{item.ref}", text, "--settle")
     def scroll(self, way): self.act("scroll", way, "--settle")
     def back(self): self.act("back", "--settle")
@@ -271,11 +294,13 @@ class AgentDevice:
             if line.startswith("#"):
                 notes.append(line)  # what it knows about the next step's target has to stay next to that step
                 continue
+            if line.startswith("screenshot"):
+                continue  # ours, for the evidence. A replay would write over the recording's own picture
             # Its manual says a step looks for its target once, and to wait for the target first.
             target = re.match(r'(?:press|fill|longpress|click) ("(?:[^"\\]|\\.)*")', line)
             if target:
-                path.append(f"wait {target[1]} 10000")
-            elif re.match(r"scroll|swipe|back|keyboard", line):
+                path += [f"wait {target[1]} 10000", "wait stable"]
+            elif re.match(r"press|scroll|swipe|back|keyboard", line):
                 path.append("wait stable")
             path += notes + [line]
             notes = []
@@ -320,6 +345,7 @@ def fresh():
     if not re.search(r"(?m)^\s*0\s*$", left):
         raise Stopped(f"files the app left outside its own folder couldn't be removed: {plain(left)[:120]}")
     # Granted beforehand for both, because asking for it leads out of the app and into Android's own settings.
+    phone.shell("cmd statusbar collapse")  # a notification panel that is down covers the app
     phone.shell(f"dumpsys package {shlex.quote(APP)} | grep -q android.permission.MANAGE_EXTERNAL_STORAGE && appops set {shlex.quote(APP)} MANAGE_EXTERNAL_STORAGE allow")
 
 
@@ -365,6 +391,8 @@ def begin(n):
     phone.open(n)
     screen = settled()
     keep(n, "first", screen)
+    if screen.app != APP and (screen.app or PLATFORM == "android"):
+        raise Stopped(f"the app isn't in front. {screen.app or 'Something of the phone itself'} is")
     return screen
 
 
@@ -382,15 +410,21 @@ def do(action, *args):
     """One thing a person could do by hand. Waits up to ten seconds for whatever it names."""
     if action in ("tap", "type"):
         end = time.time() + 10
+        name, right = args[-1].removesuffix("~right"), args[-1].endswith("~right")
         while True:
             try:
-                item = find(phone.screen(), args[-1])
+                item = find(phone.screen(), name)
                 break
             except Stopped:
                 if time.time() > end:
                     raise
                 time.sleep(0.7)
-        phone.tap(item) if action == "tap" else phone.type(args[0], item)
+        if action == "type":
+            phone.type(args[0], item)
+        elif right:  # where a wide row has its switch or its menu
+            phone.tap_at(*item.place(0.92))
+        else:
+            phone.tap(item)
     elif action in ("scroll", "swipe"):
         getattr(phone, action)(args[0])
     elif action in ("back", "enter"):
