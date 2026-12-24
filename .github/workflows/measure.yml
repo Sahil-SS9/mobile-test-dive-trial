@@ -22,6 +22,7 @@ jobs:
   measure:
     strategy:
       fail-fast: false
+      max-parallel: 2 # more at once trips the model account's session limit
       matrix:
         app: ${{ fromJSON(inputs.apps) }}
         controller: ${{ fromJSON(inputs.controllers) }}
