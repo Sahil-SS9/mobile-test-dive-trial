@@ -155,8 +155,8 @@
     "goals": [
       {
         "goal": "Set the app's background to dark in the theme settings.",
-        "done": { "shows": ["Background", "Dark", "Piece set"], "hides": ["Device theme"] },
-        "path": [["tap", "More"], ["tap", "Settings"], ["tap", "Theme"], ["tap", "Background"], ["tap", "Dark"]]
+        "done": { "shows": ["Theme", "Dark", "Show border"], "hides": ["Device theme"] },
+        "path": [["tap", "More"], ["tap", "Settings"], ["tap", "Theme"], ["tap", "Device theme"], ["tap", "Dark"]]
       },
       {
         "goal": "Open the board editor.",
@@ -171,7 +171,7 @@
       {
         "goal": "Open the sound settings.",
         "done": { "shows": ["Sound", "Standard"], "hides": ["Chess engine"] },
-        "path": [["tap", "More"], ["tap", "Settings"], ["tap", "Sound"]]
+        "path": [["tap", "More"], ["tap", "Settings"], ["tap", "Standard"]]
       },
       {
         "goal": "Open the board settings.",
