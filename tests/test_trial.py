@@ -41,6 +41,7 @@ elif c == "shell":
     if "rm -rf" in a[1]:
         if not os.path.exists(home + "/stuck"): s["shared"] = 0
         print(s["shared"])
+elif c == "launch" and os.path.exists(home + "/slow-once"): os.remove(home + "/slow-once"); fail("the app was not readable after 15 s")
 elif c == "launch": go("dialog"); step({"kind": "launch", "app": a[1], "restart": True})
 elif c == "snapshot":
     print(json.dumps({"header": {"app": {"id": "" if panel() else "org.example.notes"}}, "elements": [{"ref": f"e{i}", "role": r, "label": l, "value": v} for i, (r, l, v) in enumerate(items(), 1)]}))
@@ -194,7 +195,7 @@ trial.phone.save(1)
 print(open(trial.PATHS + "/1.path.ad").read())
 trial.phone.call = lambda *a, **k: (_ for _ in ()).throw(trial.Stopped("Error (COMMAND_FAILED): press @e24 left org.example.notes and foregrounded com.android.settings."))
 try: trial.phone.tap(trial.Item("e24", "button", "All files access"))
-except trial.Lost as e: print("lost:", e)
+except trial.Stopped as e: print("lost:", e)
 ''', CONTROLLER="agent-device")
         lines = out.splitlines()
         at = lines.index('press "role=\\"button\\" label=\\"Cancel\\" || label=\\"Cancel\\""')
@@ -204,7 +205,7 @@ except trial.Lost as e: print("lost:", e)
         self.assertEqual(lines[lines.index("press 60 100") - 1], "wait stable")
         self.assertTrue(lines[at - 1].startswith("# agent-device:target-v1"))
         self.assertEqual(lines[at + 1:at + 3], ["wait stable", 'scroll "down"'])
-        self.assertIn("lost: agent-device doesn't save a step that opens another app", out)
+        self.assertIn("lost: it may have happened, and it isn't in the path any more", out)
 
     def test_the_second_text_of_a_row_is_read_and_a_placeholder_is_not(self):
         """The picture showed "App theme: Dark", and the word was in a part of the answer nobody read."""
@@ -239,6 +240,51 @@ for item in (trial.Item("e1", "text_field", "", field=True, state="ENABLED | FOC
              trial.Item("e3", "text_field", "", field=True, state="ENABLED")): trial.phone.type("oat", item)
 """)
         self.assertEqual(out.splitlines(), ["('type', 'oat')", "('type', 'oat', '--into', '@e2')", "('type', 'oat', '--into', '@e3')"])
+
+    def test_a_step_that_may_be_missing_from_the_path_spoils_it_until_a_restart(self):
+        """AnkiDroid froze for a moment at the first tap. The tap went through, and agent-device left it out of the path."""
+        out = self.python("""
+trial.phone.call = lambda *a, **k: (_ for _ in ()).throw(trial.Stopped("Error (COMMAND_FAILED): Android app ANR blocked press"))
+try: trial.phone.tap(trial.Item("e1", "button", "Get started"))
+except trial.Stopped as e: print("told:", e)
+trial.arrived = lambda done: ""
+try: trial.end(1, {}); print("saved")
+except trial.Stopped as e: print("refused:", e)
+trial.fresh = trial.phone.open = lambda *a: None
+trial.settled = lambda *a: trial.Screen(trial.APP, [])
+trial.keep = lambda *a: None
+trial.begin(1); trial.phone.save = lambda n: print("kept")
+trial.end(1, {})
+""", CONTROLLER="agent-device")
+        self.assertIn("refused: a step may be missing from the path", out)
+        self.assertTrue(out.strip().endswith("kept"), "a restart begins a new path")
+
+    def test_a_recording_that_failed_is_tried_again_and_a_replay_is_not(self):
+        """The first replay counts. How often it took to record the path is told, and says nothing about the path."""
+        d = self.dir.name
+        with open(f"{d}/goals.json", "w") as f:
+            json.dump({"notes": {"goals": [{"goal": "dark", "done": {"shows": ["Dark", "General"]}, "path": [["tap", "Cancel"], ["tap", "Settings"], ["tap", "System#1"], ["tap", "Dark"]]}]}}, f)
+        open(f"{d}/slow-once", "w").close()  # the first launch doesn't answer
+        out = subprocess.run([sys.executable, f"{HERE}/measure.py", "fixed", "notes", "app.apk"], env={**self.env, "GOALS": f"{d}/goals.json"}, capture_output=True, text=True, timeout=170).stdout
+        self.assertIn("recorded 1 at try 2", out)
+        self.assertIn("1 of 1 first replays finished", out)
+
+    def test_on_an_iphone_a_fresh_start_installs_the_app_again(self):
+        """Clearing the app's folder left its preferences, which the simulator keeps in memory. Habo's welcome never came back."""
+        d = self.dir.name
+        with open(f"{d}/bin/xcrun", "w") as f:
+            f.write(f'#!/bin/sh\necho "$@" >> {d}/xcrun\n')
+        os.chmod(f"{d}/bin/xcrun", 0o755)
+        for controller in ("phonedriver", "agent-device"):
+            open(f"{d}/xcrun", "w").close()
+            self.python("""
+trial.phone.call = trial.phone.clear = lambda *a, **k: None
+trial.install("Notes.app"); open(trial.os.environ["PRETEND"] + "/xcrun", "w").close()
+trial.fresh()
+""", CONTROLLER=controller, PLATFORM="ios")
+            with open(f"{d}/xcrun") as f:
+                did = [line.split()[1] for line in f]
+            self.assertEqual(did, ["terminate", "uninstall", "install", "keychain", "privacy"], controller)
 
     def test_a_swipe_turns_a_page(self):
         """phonedriver's plain swipe drags half a screen and stops, so a page falls back."""

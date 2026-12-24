@@ -12,7 +12,7 @@ import trial
 
 mode, name, file = sys.argv[1:4]
 here = os.path.dirname(os.path.abspath(__file__))
-goals = json.load(open(f"{here}/goals.json"))[name]["goals"]
+goals = json.load(open(os.environ.get("GOALS") or f"{here}/goals.json"))[name]["goals"]
 only = [int(n) for n in os.environ.get("ONLY", "").replace(",", " ").split()] or range(1, len(goals) + 1)
 os.makedirs(trial.PATHS, exist_ok=True)
 rows = []
@@ -65,11 +65,14 @@ if mode == "agent":
 for n in only:
     goal = goals[n - 1]
     started = time.time()
-    told = follow(n, goal) if mode == "fixed" else agent.record(n, goal)
+    # Recording may be tried again, as anyone would whose phone was slow to start. The first replay may not.
+    for turn in range(1, 4 if mode == "fixed" else 2):
+        told = follow(n, goal) if mode == "fixed" else agent.record(n, goal)
+        print(f"  recorded {n} at try {turn}, {time.time() - started:.0f} s" if not told else f"  try {turn} at recording {n}: {told}", flush=True)
+        if not told:
+            break
     if told:
         note(n, 0, "not recorded", told, "")
-    else:
-        print(f"  recorded {n} in {time.time() - started:.0f} s", flush=True)
 
 for n in only:
     if os.path.exists(f"{trial.PATHS}/{n}.saved"):

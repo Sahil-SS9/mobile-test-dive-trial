@@ -9,6 +9,8 @@ PLATFORM, CONTROLLER = os.environ["PLATFORM"], os.environ["CONTROLLER"]
 APP, PHONE, PATHS = os.environ["APP"], os.environ["PHONE"], os.environ["PATHS"]
 SHARED = "/storage/emulated/0"  # where an Android app can save files that clearing the app doesn't remove
 SEEN = "/data/local/tmp/mobile-test-dive"
+SLOW = 3 if PLATFORM == "ios" else 1  # GitHub's free Macs take minutes for what the Android emulator does in seconds
+spoiled = ""  # why the path being recorded can't be saved any more
 
 
 class Stopped(Exception):
@@ -16,6 +18,7 @@ class Stopped(Exception):
 
 
 def run(args, limit=120, check=True):
+    limit *= SLOW
     """Runs a program without a shell, so words from an app can't become a command. It never sees a key of ours."""
     env = {k: v for k, v in os.environ.items() if not re.search(r"KEY|TOKEN|SECRET", k)}
     try:
@@ -133,13 +136,11 @@ class PhoneDriver:
     def shell(self, command):
         return self.call("shell", command, check=False).stdout
 
-    def clear(self):
-        self.call("apps", "clear", APP)
-        self.call("expect", "alerts:allow")
-        if PLATFORM == "ios":
-            self.call("shell", "simctl keychain reset")
+    def rest(self): pass
+    def clear(self): self.call("apps", "clear", APP)
 
     def open(self, n):
+        self.call("expect", "alerts:allow")
         self.call("launch", APP, "--restart")
 
     def screen(self):
@@ -197,7 +198,7 @@ class PhoneDriver:
                 action = step["params"]["action"]
                 target = action.get("target") or action.get("into") or {}
                 named = target.get("text") or target.get("id")
-                path.append({"method": "wait", "params": {"condition": {"appears": target} if named else {"settled": True}, "timeout_ms": 10000}})
+                path.append({"method": "wait", "params": {"condition": {"appears": target} if named else {"settled": True}, "timeout_ms": 10000 * SLOW}})
             path.append(step)
         shutil.move(f"{PATHS}/{n}.steps", f"{PATHS}/{n}.recorded")
         with open(f"{PATHS}/{n}.path", "w") as f:
@@ -233,11 +234,8 @@ class AgentDevice:
         adb = shutil.which("adb") or f"{os.environ.get('ANDROID_HOME', '')}/platform-tools/adb"
         return run([adb, "-s", PHONE, "shell", command], check=False).stdout
 
-    def clear(self):
-        self.call("close", check=False)
-        self.call("settings", "clear-app-state", APP, session=False)
-        if PLATFORM == "ios":
-            self.call("settings", "reset-keychain", "clear", session=False)
+    def rest(self): self.call("close", check=False)
+    def clear(self): self.call("settings", "clear-app-state", APP, session=False)
 
     def open(self, n):
         run(["agent-device", "open", APP, "--relaunch", f"--save-script={PATHS}/{n}.ad", "--force", *self.on, "--session", "trial"], 240)
@@ -263,13 +261,14 @@ class AgentDevice:
         return Screen(front or app, [item(n) for n in touch if n.get("ref") and not n.get("inheritsLabel")], [item(n) for n in every])
 
     def act(self, *args):
+        global spoiled
         try:
             self.call(*args)
         except Stopped as e:
-            # The step happened, and agent-device left it out of the recording. A path without it can't be replayed.
-            if "left " in str(e) and "foregrounded" in str(e):
-                raise Lost(f"agent-device doesn't save a step that opens another app: {e}")
-            raise
+            # It may have happened all the same, and agent-device keeps no step that failed: a tap that opened another app,
+            # or one that the app took a moment to answer. A path without it can't be replayed.
+            spoiled = str(e)
+            raise Stopped(f"it may have happened, and it isn't in the path any more, so use restart: {e}")
 
     def tap(self, item):
         # It keeps a name and a role. When two things share those, its replay refuses to choose, so the place is kept instead.
@@ -301,7 +300,7 @@ class AgentDevice:
             # Its manual says a step looks for its target once, and to wait for the target first.
             target = re.match(r'(?:press|fill|longpress|click) ("(?:[^"\\]|\\.)*")', line)
             if target:
-                path += [f"wait {target[1]} 10000", "wait stable"]
+                path += [f"wait {target[1]} {10000 * SLOW}", "wait stable"]
             elif re.match(r"press|scroll|swipe|back|keyboard", line):
                 path.append("wait stable")
             path += notes + [line]
@@ -312,7 +311,7 @@ class AgentDevice:
 
     def replay(self, n):
         # The recording ends by closing the app. The end of the path has to stay on the screen.
-        done = run(["agent-device", "replay", f"{PATHS}/{n}.path.ad", "--keep-session", "--timeout", "300000", *self.on, "--session", "trial"], 400, False)
+        done = run(["agent-device", "replay", f"{PATHS}/{n}.path.ad", "--keep-session", "--timeout", str(300000 * SLOW), *self.on, "--session", "trial"], 400, False)
         return done, why(done) if done.returncode else ""
 
     def film(self, to): run(["agent-device", "record", "start", to, "--scope", "device", *self.on, "--session", "trial"], 120)
@@ -320,23 +319,28 @@ class AgentDevice:
     def picture(self, to): self.call("screenshot", to)
 
 
-class Lost(Stopped):
-    """This path can't be saved, however often it's tried."""
-
-
 phone = PhoneDriver() if CONTROLLER == "phonedriver" else AgentDevice()
 
 
+def simctl(*args, check=True): return run(["xcrun", "simctl", args[0], PHONE, *args[1:]], 300, check)
+
+
+def put():
+    """Installs the app on a simulator. agent-device gives up after two minutes, and a slow Mac can need longer."""
+    for turn in range(3):
+        try:
+            return simctl("install", app_file)
+        except Stopped:
+            if turn == 2:
+                raise
+            time.sleep(20)
+
+
 def install(file):
-    if PLATFORM == "ios":  # agent-device gives up after two minutes, and the first install on a slow Mac takes longer
-        for turn in range(3):
-            try:
-                run(["xcrun", "simctl", "install", PHONE, file], 900)
-                break
-            except Stopped:
-                if turn == 2:
-                    raise
-                time.sleep(20)
+    global app_file
+    app_file = file
+    if PLATFORM == "ios":
+        put()
     phone.install(file)
     if PLATFORM == "android":  # what was in shared storage before the app first ran
         phone.shell(f"mkdir -p {SEEN}; cd {SHARED} && find . -mindepth 1 -maxdepth 2 ! -path './Android*' | sort > {SEEN}/before")
@@ -345,10 +349,16 @@ def install(file):
 def fresh():
     """The app as it was when it was installed. Clearing its data isn't enough: AnkiDroid keeps its cards in shared
     storage, so they came back after every clear. This emulator is only used for this app, so what's new there is its."""
-    phone.clear()
+    phone.rest()
     if PLATFORM == "ios":
-        run(["xcrun", "simctl", "privacy", PHONE, "reset", "all"], check=False)
+        # Clearing the app's folder leaves its preferences, which the simulator keeps in memory. A new install has none.
+        simctl("terminate", APP, check=False)
+        simctl("uninstall", APP)
+        put()
+        simctl("keychain", "reset")  # this simulator has no other app of ours
+        simctl("privacy", "reset", "all", check=False)
         return
+    phone.clear()
     left = phone.shell(
         f"cd {SHARED} && find . -mindepth 1 -maxdepth 2 ! -path './Android*' | sort > {SEEN}/now; "
         f"comm -13 {SEEN}/before {SEEN}/now | while read -r f; do rm -rf \"$f\"; done; "
@@ -364,7 +374,7 @@ def fresh():
 
 def settled(limit=20):
     """The screen once it has stopped changing."""
-    last, end = None, time.time() + limit
+    last, end = None, time.time() + limit * SLOW
     while True:
         try:
             now = phone.screen()
@@ -382,7 +392,7 @@ def settled(limit=20):
 
 def arrived(done, limit=12):
     """Why the path isn't at its end, or nothing. The end has to stay: a message that fades is no proof."""
-    end = time.time() + limit
+    end = time.time() + limit * SLOW
     while True:
         told = missing(done, settled(6))
         if not told:
@@ -398,6 +408,8 @@ def words(screen): return [i.text for i in screen.words if i.text]
 
 def begin(n):
     """Clears the app, opens it and starts keeping its steps."""
+    global spoiled
+    spoiled = ""
     for old in glob.glob(f"{PATHS}/{n}.*"):
         os.remove(old)
     fresh()
@@ -422,7 +434,7 @@ def keep(n, name, screen):
 def do(action, *args):
     """One thing a person could do by hand. Waits up to ten seconds for whatever it names."""
     if action in ("tap", "type"):
-        end = time.time() + 10
+        end = time.time() + 10 * SLOW
         name, right = args[-1].removesuffix("~right"), args[-1].endswith("~right")
         while True:
             try:
@@ -448,6 +460,8 @@ def do(action, *args):
 
 def end(n, done):
     """Saves the path, if it's really at its end."""
+    if spoiled:
+        raise Stopped(f"a step may be missing from the path, so use restart: {spoiled}")
     told = arrived(done)
     if told:
         raise Stopped(f"this isn't the end of the path yet: {told}")

@@ -67,8 +67,6 @@ def act(command, n, goal):
         if action != "look":
             trial.do(action, *rest)
         return "ok\n" + trial.settled(8).text(), False
-    except trial.Lost:
-        raise
     except trial.Stopped as e:
         try:
             now = trial.settled(6).text()
