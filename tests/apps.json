@@ -38,7 +38,8 @@
       "repo": "https://github.com/xpavle00/Habo.git",
       "ref": "v4.0.0",
       "dir": ".",
-      "flutter": "3.41.5"
+      "flutter": "3.41.5",
+      "before": "cp .env.rb .env && dart run flutter_iconpicker:generate_packs --packs fontAwesomeIcons && dart run rive_native:setup --verbose --platform ios"
     }
   },
   "openreads": {
