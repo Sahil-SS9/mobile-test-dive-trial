@@ -40,5 +40,34 @@
       "dir": ".",
       "flutter": "3.41.5"
     }
+  },
+  "openreads": {
+    "android": {
+      "id": "software.mdev.bookstracker",
+      "url": "https://github.com/mateusz-bak/openreads/releases/download/v2.13.0/openreads-v2.13.0-x86_64-release.apk",
+      "sha256": "c7a138d3cad92a482c9dfa0aa93079175224b7b24d96cfd66a1d3c1c594f3b4c"
+    },
+    "ios": {
+      "id": "software.mdev.bookstracker",
+      "repo": "https://github.com/mateusz-bak/openreads.git",
+      "ref": "56f38aa2c6b11fdc985ab1cb4528d972707a9ee8",
+      "dir": ".",
+      "flutter": "3.50.3"
+    }
+  },
+  "lichess": {
+    "android": {
+      "id": "org.lichess.mobileV2",
+      "url": "https://github.com/lichess-org/mobile/releases/download/v0.33.1/3301.apk",
+      "sha256": "257910a154166a61e48effb61c1189fd975637394e4785a870940ef680c5a878"
+    },
+    "ios": {
+      "id": "org.lichess.mobileV2",
+      "repo": "https://github.com/lichess-org/mobile.git",
+      "ref": "v0.33.1",
+      "dir": ".",
+      "flutter": "3.50.3",
+      "before": "dart run build_runner build"
+    }
   }
 }

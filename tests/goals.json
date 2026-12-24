@@ -119,5 +119,65 @@
         "path": [["tap", "Cancel"], ["tap", "Skip"], ["tap", "Done"], ["tap", "Settings"], ["scroll", "down"], ["scroll", "down"], ["tap", "About"]]
       }
     ]
+  },
+  "openreads": {
+    "version": "2.13.0",
+    "goals": [
+      {
+        "goal": "Get past the welcome pages and add the finished book \"Dune\" by \"Frank Herbert\" by hand, so that it's in the list.",
+        "done": { "shows": ["Dune", "Frank Herbert"], "hides": ["Add new book", "Save"] },
+        "path": [["swipe", "left"], ["swipe", "left"], ["swipe", "left"], ["tap", "Go to the app"], ["tap", "unnamed button#1"], ["tap", "Add book manually"], ["type", "Dune", "Enter the title"], ["type", "Frank Herbert", "Enter the author"], ["tap", "Save"]]
+      },
+      {
+        "goal": "Change the app's theme to dark in its settings.",
+        "done": { "shows": ["App theme mode", "Dark mode"], "hides": ["Follow system mode", "Light mode"] },
+        "path": [["swipe", "left"], ["swipe", "left"], ["swipe", "left"], ["tap", "Go to the app"], ["tap", "Settings"], ["tap", "Appearance"], ["tap", "App theme mode"], ["tap", "Dark mode"]]
+      },
+      {
+        "goal": "Open the statistics page.",
+        "done": { "shows": ["Add some books and come here again"] },
+        "path": [["swipe", "left"], ["swipe", "left"], ["swipe", "left"], ["tap", "Go to the app"], ["tap", "Statistics"]]
+      },
+      {
+        "goal": "Open the page with the deleted books, from the settings.",
+        "done": { "shows": ["You don't have any deleted books"] },
+        "path": [["swipe", "left"], ["swipe", "left"], ["swipe", "left"], ["tap", "Go to the app"], ["tap", "Settings"], ["tap", "Deleted books"]]
+      },
+      {
+        "goal": "Change the default format of new books to Hardcover in the settings.",
+        "done": { "shows": ["Default books format", "Hardcover"], "hides": ["Paperback"] },
+        "path": [["swipe", "left"], ["swipe", "left"], ["swipe", "left"], ["tap", "Go to the app"], ["tap", "Settings"], ["tap", "Default books format"], ["tap", "Hardcover"]]
+      }
+    ]
+  },
+  "lichess": {
+    "version": "0.33.1",
+    "goals": [
+      {
+        "goal": "Set the app's background to dark in the theme settings.",
+        "done": { "shows": ["Background", "Dark", "Piece set"], "hides": ["Device theme"] },
+        "path": [["tap", "More"], ["tap", "Settings"], ["tap", "Theme"], ["tap", "Background"], ["tap", "Dark"]]
+      },
+      {
+        "goal": "Open the board editor.",
+        "done": { "shows": ["Board editor"], "hides": ["Opening explorer"] },
+        "path": [["tap", "More"], ["tap", "Board editor"]]
+      },
+      {
+        "goal": "Open the page where a PGN is imported.",
+        "done": { "shows": ["Import PGN"], "hides": ["Board editor"] },
+        "path": [["tap", "More"], ["tap", "Import PGN"]]
+      },
+      {
+        "goal": "Open the sound settings.",
+        "done": { "shows": ["Sound", "Standard"], "hides": ["Chess engine"] },
+        "path": [["tap", "More"], ["tap", "Settings"], ["tap", "Sound"]]
+      },
+      {
+        "goal": "Open the board settings.",
+        "done": { "shows": ["Board settings"], "hides": ["Chess engine"] },
+        "path": [["tap", "More"], ["tap", "Settings"], ["tap", "Board settings"]]
+      }
+    ]
   }
 }
