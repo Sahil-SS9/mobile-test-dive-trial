@@ -240,6 +240,8 @@ class AgentDevice:
 
     def open(self, n):
         run(["agent-device", "open", APP, "--relaunch", f"--save-script={PATHS}/{n}.ad", "--force", *self.on, "--session", "trial"], 240)
+        if PLATFORM == "ios" and allowed:  # it can't be given beforehand here. As a step of its own, it's in the path too
+            do("tap", "Allow")
 
     def nodes(self, *flags):
         # Without --force-full, a screen that hasn't changed comes back as a sentence with no items in it.

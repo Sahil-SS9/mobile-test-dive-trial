@@ -315,6 +315,16 @@ except trial.Stopped: print("spoiled:", trial.spoiled)
         self.assertEqual(out.splitlines(), ["swipe 200 700 200 300 --settle", "swipe 200 300 200 700 --settle", "swipe 340 500 60 500 --settle", "spoiled: ''",
                                             "swipe 200 700 200 300 --settle", "spoiled: an earlier step", "spoiled: agent-device scroll didn't answer in 120 seconds"])
 
+    def test_the_iphones_own_question_is_answered_for_both(self):
+        """Lichess asks to send notifications. phonedriver says yes by itself, and agent-device never got past the question."""
+        code = """
+trial.run = lambda *a, **k: None
+trial.do = lambda *a: print(*a)
+trial.phone.open(1); print("--"); trial.allowed = ["android.permission.POST_NOTIFICATIONS"]; trial.phone.open(1)
+"""
+        self.assertEqual(self.python(code, CONTROLLER="agent-device", PLATFORM="ios").splitlines(), ["--", "tap Allow"])
+        self.assertEqual(self.python(code, CONTROLLER="agent-device").splitlines(), ["--"], "on Android it was given beforehand")
+
     def test_a_swipe_turns_a_page(self):
         """phonedriver's plain swipe drags half a screen and stops, so a page falls back."""
         out = self.python("trial.phone.call = lambda *a, **k: print(a)\ntrial.do('swipe', 'left')")
