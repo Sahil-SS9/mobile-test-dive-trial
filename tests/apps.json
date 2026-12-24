@@ -45,7 +45,7 @@
     "ios": {
       "id": "software.mdev.bookstracker",
       "repo": "https://github.com/mateusz-bak/openreads.git",
-      "ref": "v2.13.0",
+      "ref": "56f38aa2c6b11fdc985ab1cb4528d972707a9ee8",
       "dir": "."
     }
   },
